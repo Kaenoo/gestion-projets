@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="fr" class="scroll-smooth">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion de projets — Plateforme collaborative auto-hébergée &amp; 100 % offline</title>
+    <meta name="description" content="Application de gestion de projets Next.js 15 &amp; PostgreSQL 100 % hors ligne : Kanban, Liste, Gantt, RBAC strict, temps réel SSE, Tiptap Markdown et déploiement Docker air-gapped.">
+    <meta name="theme-color" content="#040b07">
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="stylesheet" href="./css/styles.css">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Gestion de projets — Kanban, Liste &amp; Gantt 100 % offline">
+    <meta property="og:description" content="Plateforme auto-hébergeable Next.js 15 + PostgreSQL avec RBAC strict, temps réel SSE, suivi du temps et déploiement air-gapped.">
+    <meta property="og:url" content="https://kaenoo.github.io/gestion-projets/">
+    <meta property="og:image" content="https://kaenoo.github.io/img/meByIA.png">
+    <link rel="canonical" href="https://kaenoo.github.io/gestion-projets/">
+</head>
+
+<body class="min-h-dvh flex flex-col">
+
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-signal focus:px-4 focus:py-2 focus:text-ink">
+        Aller au contenu principal
+    </a>
+
+    <!-- ===== Header ===== -->
+    <header id="site-header" class="sticky top-0 z-40 border-b border-transparent transition-all duration-300">
+        <div class="container-page flex items-center justify-between py-4">
+            <a href="https://kaenoo.github.io/" class="group flex items-center gap-3" aria-label="Kaenoo — retour au portfolio">
+                <img src="./favicon.svg" alt="" class="h-9 w-9 transition-transform duration-300 group-hover:rotate-6">
+                <span class="font-mono text-lg font-bold tracking-tight text-frost">
+                    Kaenoo<span class="text-signal">.</span>
+                </span>
+            </a>
+
+            <nav class="hidden items-center gap-7 md:flex" aria-label="Navigation de la page">
+                <a href="#fonctionnalites" class="text-sm text-mist transition-colors duration-200 hover:text-signal">Fonctionnalités</a>
+                <a href="#workflow" class="text-sm text-mist transition-colors duration-200 hover:text-signal">Workflow &amp; RBAC</a>
+                <a href="#architecture" class="text-sm text-mist transition-colors duration-200 hover:text-signal">Architecture</a>
+                <a href="#installation" class="text-sm text-mist transition-colors duration-200 hover:text-signal">Déploiement</a>
+                <a href="https://kaenoo.github.io/myProjects.html" class="font-mono text-sm text-signal transition-colors duration-200 hover:text-signal-2">← Projets</a>
+            </nav>
+
+            <button id="menu-toggle" class="flex h-10 w-10 items-center justify-center rounded-xl border border-line text-signal md:hidden"
+                aria-expanded="false" aria-controls="mobile-menu" aria-label="Ouvrir le menu">
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div id="mobile-menu" class="hidden border-t border-line bg-ink/95 backdrop-blur md:hidden">
+            <nav class="container-page flex flex-col gap-1 py-4" aria-label="Navigation mobile">
+                <a href="#fonctionnalites" class="rounded-lg px-3 py-2 font-mono text-sm text-mist transition-colors hover:text-signal">Fonctionnalités</a>
+                <a href="#workflow" class="rounded-lg px-3 py-2 font-mono text-sm text-mist transition-colors hover:text-signal">Workflow &amp; RBAC</a>
+                <a href="#architecture" class="rounded-lg px-3 py-2 font-mono text-sm text-mist transition-colors hover:text-signal">Architecture</a>
+                <a href="#installation" class="rounded-lg px-3 py-2 font-mono text-sm text-mist transition-colors hover:text-signal">Déploiement</a>
+                <a href="https://kaenoo.github.io/myProjects.html" class="rounded-lg px-3 py-2 font-mono text-sm text-signal">← Retour aux projets</a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main" class="flex-1">
+
+        <!-- ===== Hero ===== -->
+        <section class="relative overflow-hidden">
+            <div class="pointer-events-none absolute inset-0 bg-grid opacity-30" aria-hidden="true"></div>
+            <div class="container-page relative pt-14 pb-20 lg:pt-20 lg:pb-24">
+                <div class="max-w-3xl">
+                    <div class="animate-fade-up flex flex-wrap items-center gap-3">
+                        <span class="font-mono text-sm text-signal">// next.js 15 · postgresql · docker · air-gapped</span>
+                        <span class="chip">100 % Offline</span>
+                        <span class="chip">RBAC Strict</span>
+                    </div>
+
+                    <h1 class="animate-fade-up mt-5 text-4xl font-bold tracking-tight text-frost [animation-delay:80ms] sm:text-5xl lg:text-6xl">
+                        Gestion de projets<span class="text-signal">.</span>
+                    </h1>
+                    <p class="animate-fade-up mt-4 max-w-2xl text-base leading-relaxed text-mist [animation-delay:140ms] sm:text-lg">
+                        Une plateforme collaborative auto-hébergeable conçue pour fonctionner <strong class="text-frost">sans aucune dépendance réseau externe</strong> :
+                        vues Kanban, Liste et Gantt synchronisées en temps réel (SSE), éditeur Markdown Tiptap embarqué,
+                        contrôle d'accès par rôles et déploiement Docker prêt pour les réseaux isolés.
+                    </p>
+
+                    <div class="animate-fade-up mt-8 flex flex-wrap items-center gap-4 [animation-delay:200ms]">
+                        <a href="https://github.com/Kaenoo/gestion-projets" target="_blank" rel="noopener" class="btn-primary !px-6 !py-3">
+                            Voir sur GitHub
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3"></path>
+                            </svg>
+                        </a>
+                        <a href="#installation" class="btn-ghost !px-6 !py-3">Déploiement Docker</a>
+                    </div>
+                </div>
+
+                <!-- Interactive Workspace Preview Mockup -->
+                <div class="animate-fade-in relative mt-12 [animation-delay:240ms]">
+                    <div class="glow absolute -inset-2 rounded-3xl opacity-45 blur-xl" aria-hidden="true"></div>
+                    <div class="relative overflow-hidden rounded-2xl border border-line-2 bg-ink-2/95 shadow-2xl">
+                        <!-- Topbar -->
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-ink/80 px-4 py-3">
+                            <div class="flex items-center gap-3">
+                                <div class="flex gap-1.5" aria-hidden="true">
+                                    <span class="h-2.5 w-2.5 rounded-full bg-line-2"></span>
+                                    <span class="h-2.5 w-2.5 rounded-full bg-line-2"></span>
+                                    <span class="h-2.5 w-2.5 rounded-full bg-signal/70"></span>
+                                </div>
+                                <span class="font-mono text-xs text-mist">Infra &amp; Sécurité / <strong class="text-frost">Migration TLS</strong></span>
+                            </div>
+
+                            <!-- View Switcher -->
+                            <div class="flex items-center gap-1 rounded-xl border border-line bg-ink-2 p-1" role="tablist" aria-label="Aperçu des vues projet">
+                                <button type="button" role="tab" aria-selected="true" data-view="kanban"
+                                    class="preview-tab rounded-lg bg-signal px-3 py-1 font-mono text-xs font-medium text-ink transition">Kanban</button>
+                                <button type="button" role="tab" aria-selected="false" data-view="list"
+                                    class="preview-tab rounded-lg px-3 py-1 font-mono text-xs font-medium text-mist transition hover:text-frost">Liste</button>
+                                <button type="button" role="tab" aria-selected="false" data-view="gantt"
+                                    class="preview-tab rounded-lg px-3 py-1 font-mono text-xs font-medium text-mist transition hover:text-frost">Gantt</button>
+                            </div>
+
+                            <div class="hidden items-center gap-2 sm:flex">
+                                <span class="rounded-lg border border-line bg-ink-3 px-2.5 py-1 font-mono text-[11px] text-mist">Rechercher… <kbd class="ml-1 text-signal">Ctrl+K</kbd></span>
+                                <span class="flex h-2 w-2 rounded-full bg-signal" title="SSE connecté"></span>
+                            </div>
+                        </div>
+
+                        <!-- Workspace Body -->
+                        <div class="grid lg:grid-cols-12">
+                            <!-- Sidebar -->
+                            <aside class="hidden border-r border-line bg-ink/50 p-4 lg:col-span-3 lg:block" aria-label="Aperçu barre latérale">
+                                <p class="font-mono text-[11px] uppercase tracking-wider text-mist">Navigation</p>
+                                <ul class="mt-3 space-y-1.5 font-mono text-xs">
+                                    <li class="rounded-lg px-2.5 py-1.5 text-mist">Mon Espace</li>
+                                    <li class="rounded-lg border border-line-2 bg-ink-3 px-2.5 py-1.5 text-signal">● Migration TLS</li>
+                                    <li class="rounded-lg px-2.5 py-1.5 text-mist">Audit Réseau Interne</li>
+                                    <li class="rounded-lg px-2.5 py-1.5 text-mist">Administration</li>
+                                </ul>
+                                <div class="mt-6 border-t border-line pt-4">
+                                    <p class="font-mono text-[11px] uppercase tracking-wider text-mist">Modules actifs</p>
+                                    <div class="mt-2.5 flex flex-wrap gap-1.5">
+                                        <span class="rounded border border-line bg-ink-3 px-2 py-0.5 font-mono text-[10px] text-frost">Epics</span>
+                                        <span class="rounded border border-line bg-ink-3 px-2 py-0.5 font-mono text-[10px] text-frost">Dépendances</span>
+                                        <span class="rounded border border-line bg-ink-3 px-2 py-0.5 font-mono text-[10px] text-frost">Temps</span>
+                                        <span class="rounded border border-line bg-ink-3 px-2 py-0.5 font-mono text-[10px] text-frost">Champs perso</span>
+                                    </div>
+                                </div>
+                            </aside>
+
+                            <!-- Main View Area -->
+                            <div class="p-4 sm:p-5 lg:col-span-9">
+                                <!-- KANBAN VIEW -->
+                                <div data-view-panel="kanban" class="preview-panel grid gap-4 md:grid-cols-3">
+                                    <div class="rounded-xl border border-line bg-ink/70 p-3">
+                                        <div class="flex items-center justify-between font-mono text-xs">
+                                            <span class="font-semibold text-frost">À faire</span>
+                                            <span class="rounded bg-ink-3 px-1.5 py-0.5 text-mist">2</span>
+                                        </div>
+                                        <div class="mt-3 space-y-2.5">
+                                            <div class="rounded-lg border border-line bg-ink-2 p-3">
+                                                <div class="flex items-center justify-between font-mono text-[11px] text-mist">
+                                                    <span>#14</span>
+                                                    <span class="text-signal">Haute</span>
+                                                </div>
+                                                <p class="mt-1 text-xs font-medium text-frost">Renouveler les certificats internes PKI</p>
+                                                <div class="mt-2 flex items-center gap-1.5">
+                                                    <span class="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-[10px] text-signal">Sécurité</span>
+                                                    <span class="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-[10px] text-mist">2h30</span>
+                                                </div>
+                                            </div>
+                                            <div class="rounded-lg border border-line bg-ink-2 p-3">
+                                                <div class="flex items-center justify-between font-mono text-[11px] text-mist">
+                                                    <span>#19</span>
+                                                    <span>Moyenne</span>
+                                                </div>
+                                                <p class="mt-1 text-xs font-medium text-frost">Exporter archive Docker air-gapped</p>
+                                                <div class="mt-2 flex items-center gap-1.5">
+                                                    <span class="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-[10px] text-frost">Ops</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="rounded-xl border border-line-2 bg-ink/70 p-3">
+                                        <div class="flex items-center justify-between font-mono text-xs">
+                                            <span class="font-semibold text-signal">En cours</span>
+                                            <span class="rounded bg-ink-3 px-1.5 py-0.5 text-signal">1 / 3 WIP</span>
+                                        </div>
+                                        <div class="mt-3 space-y-2.5">
+                                            <div class="rounded-lg border border-signal/50 bg-ink-2 p-3">
+                                                <div class="flex items-center justify-between font-mono text-[11px] text-mist">
+                                                    <span>#11</span>
+                                                    <span class="text-signal">Bloque #14</span>
+                                                </div>
+                                                <p class="mt-1 text-xs font-medium text-frost">Configurer relais SMTP chiffré AES-256-GCM</p>
+                                                <div class="mt-2 flex items-center justify-between">
+                                                    <span class="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-[10px] text-signal">Backend</span>
+                                                    <span class="font-mono text-[10px] text-mist">✓ 3/4</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="rounded-xl border border-line bg-ink/70 p-3">
+                                        <div class="flex items-center justify-between font-mono text-xs">
+                                            <span class="font-semibold text-frost">Terminé (stack)</span>
+                                            <span class="rounded bg-ink-3 px-1.5 py-0.5 text-mist">1</span>
+                                        </div>
+                                        <div class="mt-3 space-y-2.5">
+                                            <div class="rounded-lg border border-line bg-ink-2/70 p-3 opacity-80">
+                                                <div class="flex items-center justify-between font-mono text-[11px] text-mist">
+                                                    <span>#08</span>
+                                                    <span>Archivage 30j</span>
+                                                </div>
+                                                <p class="mt-1 text-xs font-medium text-frost">Audit 100 % offline du bundle Next.js</p>
+                                                <div class="mt-2 flex items-center gap-1.5">
+                                                    <span class="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-[10px] text-mist">Jalon 4</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- LIST VIEW -->
+                                <div data-view-panel="list" class="preview-panel hidden overflow-x-auto">
+                                    <table class="w-full text-left font-mono text-xs">
+                                        <thead>
+                                            <tr class="border-b border-line text-mist">
+                                                <th class="pb-2.5 pr-3">#</th>
+                                                <th class="pb-2.5 pr-3">Tâche</th>
+                                                <th class="pb-2.5 pr-3">Statut</th>
+                                                <th class="pb-2.5 pr-3">Priorité</th>
+                                                <th class="pb-2.5">Temps</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-line text-frost">
+                                            <tr>
+                                                <td class="py-2.5 pr-3 text-mist">#11</td>
+                                                <td class="py-2.5 pr-3 font-sans">Configurer relais SMTP chiffré AES-256-GCM</td>
+                                                <td class="py-2.5 pr-3 text-signal">En cours</td>
+                                                <td class="py-2.5 pr-3">Critique</td>
+                                                <td class="py-2.5 text-mist">1h45 / 2h</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="py-2.5 pr-3 text-mist">#14</td>
+                                                <td class="py-2.5 pr-3 font-sans">Renouveler les certificats internes PKI</td>
+                                                <td class="py-2.5 pr-3 text-mist">À faire</td>
+                                                <td class="py-2.5 pr-3 text-signal">Haute</td>
+                                                <td class="py-2.5 text-mist">0h / 2h30</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="py-2.5 pr-3 text-mist">#19</td>
+                                                <td class="py-2.5 pr-3 font-sans">Exporter archive Docker air-gapped</td>
+                                                <td class="py-2.5 pr-3 text-mist">À faire</td>
+                                                <td class="py-2.5 pr-3">Moyenne</td>
+                                                <td class="py-2.5 text-mist">0h / 1h</td>
+                                            </tr>
+                                            <tr class="opacity-75">
+                                                <td class="py-2.5 pr-3 text-mist">#08</td>
+                                                <td class="py-2.5 pr-3 font-sans">Audit 100 % offline du bundle Next.js</td>
+                                                <td class="py-2.5 pr-3 text-mist">Terminé</td>
+                                                <td class="py-2.5 pr-3">Haute</td>
+                                                <td class="py-2.5 text-signal">3h / 3h</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- GANTT VIEW -->
+                                <div data-view-panel="gantt" class="preview-panel hidden space-y-3">
+                                    <div class="grid grid-cols-12 border-b border-line pb-2 font-mono text-[11px] text-mist">
+                                        <span class="col-span-4">Tâche / Epic</span>
+                                        <span class="col-span-2 text-center">Sem. 1</span>
+                                        <span class="col-span-2 text-center text-signal">Aujourd'hui</span>
+                                        <span class="col-span-2 text-center">Sem. 3</span>
+                                        <span class="col-span-2 text-center">Sem. 4</span>
+                                    </div>
+                                    <div class="grid grid-cols-12 items-center text-xs">
+                                        <span class="col-span-4 truncate pr-2 text-frost">#08 Audit offline</span>
+                                        <div class="col-span-8 h-5 rounded bg-ink-3/70 p-0.5">
+                                            <div class="h-full w-1/3 rounded bg-line-2"></div>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-12 items-center text-xs">
+                                        <span class="col-span-4 truncate pr-2 text-frost">#11 Relais SMTP</span>
+                                        <div class="col-span-8 h-5 rounded bg-ink-3/70 p-0.5">
+                                            <div class="ml-[25%] h-full w-2/5 rounded bg-signal"></div>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-12 items-center text-xs">
+                                        <span class="col-span-4 truncate pr-2 text-frost">#14 Certificats PKI</span>
+                                        <div class="col-span-8 h-5 rounded bg-ink-3/70 p-0.5">
+                                            <div class="ml-[55%] h-full w-1/3 rounded border border-signal bg-signal/25"></div>
+                                        </div>
+                                    </div>
+                                    <p class="pt-1 font-mono text-[11px] text-mist">
+                                        Frise SVG maison · Zooms Jour / Semaine / Mois / Trimestre · Glisser-déposer &amp; dépendances <span class="text-signal">Bloque</span>.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Fonctionnalités clés (Bento Grid) ===== -->
+        <section id="fonctionnalites" class="container-page py-16 lg:py-24 reveal">
+            <p class="font-mono text-sm text-signal">// fonctionnalités livrées (jalons 1 à 4)</p>
+            <h2 class="mt-3 text-3xl font-bold tracking-tight text-frost sm:text-4xl">
+                Tout le cycle d'un projet, zéro fuite externe
+            </h2>
+
+            <div class="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                <!-- 1 -->
+                <article class="card flex flex-col justify-between p-6 lg:col-span-2">
+                    <div>
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-ink-3 text-signal" aria-hidden="true">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"></path>
+                            </svg>
+                        </div>
+                        <h3 class="mt-4 text-xl font-semibold text-frost">Kanban, Liste &amp; Gantt sans rechargement</h3>
+                        <p class="mt-2 leading-relaxed text-mist">
+                            Basculez instantanément entre un Kanban façon GitHub Projects (limites WIP, mode stack en colonnes terminales,
+                            tri par rangs fractionnaires <code class="font-mono text-xs text-frost">@dnd-kit</code>), une Vue Liste dense avec
+                            tri multi-colonnes, édition inline et <code class="font-mono text-xs text-frost">SavedFilter</code>, et une frise
+                            Gantt maison en SVG avec flèches de dépendances et redimensionnement à la souris.
+                        </p>
+                    </div>
+                    <div class="mt-5 flex flex-wrap gap-2">
+                        <span class="chip">fractional-indexing</span>
+                        <span class="chip">Limites WIP</span>
+                        <span class="chip">Gantt SVG maison</span>
+                        <span class="chip">Palette Ctrl+K</span>
+                    </div>
+                </article>
+
+                <!-- 2 -->
+                <article class="card flex flex-col justify-between p-6">
+                    <div>
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-ink-3 text-signal" aria-hidden="true">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                            </svg>
+                        </div>
+                        <h3 class="mt-4 text-xl font-semibold text-frost">Panneau de tâche &amp; Tiptap</h3>
+                        <p class="mt-2 leading-relaxed text-mist">
+                            Slide-over ouvert depuis n'importe quelle vue : éditeur Markdown WYSIWYG embarqué (<code class="font-mono text-xs text-frost">@tiptap/markdown</code>),
+                            sous-tâches anti-cycle, checklists, commentaires <code class="font-mono text-xs text-frost">@mention</code>,
+                            pièces jointes vérifiées par signatures binaires et historique d'activité immuable.
+                        </p>
+                    </div>
+                </article>
+
+                <!-- 3 -->
+                <article class="card flex flex-col justify-between p-6">
+                    <div>
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-ink-3 text-signal" aria-hidden="true">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+                            </svg>
+                        </div>
+                        <h3 class="mt-4 text-xl font-semibold text-frost">Modules activables &amp; Modèles</h3>
+                        <p class="mt-2 leading-relaxed text-mist">
+                            Activez par projet les Epics, dépendances, suivi du temps (Estimé vs Réalisé) et champs personnalisés typés
+                            (<code class="font-mono text-xs text-frost">TEXT</code>, <code class="font-mono text-xs text-frost">NUMBER</code>,
+                            <code class="font-mono text-xs text-frost">DATE</code>, <code class="font-mono text-xs text-frost">SELECT</code>,
+                            <code class="font-mono text-xs text-frost">BOOLEAN</code>, <code class="font-mono text-xs text-frost">USER</code>).
+                            Archivage doux et duplication profonde de modèles.
+                        </p>
+                    </div>
+                </article>
+
+                <!-- 4 -->
+                <article class="card flex flex-col justify-between p-6">
+                    <div>
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-ink-3 text-signal" aria-hidden="true">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+                            </svg>
+                        </div>
+                        <h3 class="mt-4 text-xl font-semibold text-frost">Temps réel SSE &amp; Inbox + SMTP</h3>
+                        <p class="mt-2 leading-relaxed text-mist">
+                            Bus SSE par projet pour les mutations instantanées (TanStack Query optimiste) et cloche Inbox temps réel.
+                            Relais SMTP interne optionnel avec mot de passe chiffré <code class="font-mono text-xs text-frost">AES-256-GCM</code> au repos
+                            et matrice de préférences par utilisateur.
+                        </p>
+                    </div>
+                </article>
+
+                <!-- 5 -->
+                <article class="card flex flex-col justify-between p-6">
+                    <div>
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-ink-3 text-signal" aria-hidden="true">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                            </svg>
+                        </div>
+                        <h3 class="mt-4 text-xl font-semibold text-frost">Sécurité &amp; 100 % Offline</h3>
+                        <p class="mt-2 leading-relaxed text-mist">
+                            Hachage Argon2, invitations à usage unique, purge immédiate des sessions, anti path traversal et en-têtes
+                            <code class="font-mono text-xs text-frost">nosniff</code>. Zéro requête réseau externe dans le bundle compilé
+                            (aucune Google Font, CDN ni Gravatar).
+                        </p>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- ===== Workflow & RBAC ===== -->
+        <section id="workflow" class="container-page py-16 lg:py-24 reveal">
+            <p class="font-mono text-sm text-signal">// comment ça marche</p>
+            <h2 class="mt-3 text-3xl font-bold tracking-tight text-frost sm:text-4xl">
+                Déploiement simple, gouvernance stricte
+            </h2>
+
+            <ol class="mt-10 grid gap-6 md:grid-cols-3">
+                <li class="card p-6">
+                    <span class="font-mono text-xs font-bold text-signal">01 // DÉPLOYER</span>
+                    <h3 class="mt-3 text-lg font-semibold text-frost">Conteneur prêt à l'emploi</h3>
+                    <p class="mt-2 text-sm leading-relaxed text-mist">
+                        L'image publiée <code class="font-mono text-xs text-frost">ghcr.io/kaenoo/gestion-projets:latest</code>
+                        lance PostgreSQL 16, applique automatiquement <code class="font-mono text-xs text-frost">prisma migrate deploy</code>
+                        et monte le volume local <code class="font-mono text-xs text-frost">uploads</code>.
+                    </p>
+                </li>
+                <li class="card p-6">
+                    <span class="font-mono text-xs font-bold text-signal">02 // ORGANISER</span>
+                    <h3 class="mt-3 text-lg font-semibold text-frost">Espaces, rôles &amp; workflows</h3>
+                    <p class="mt-2 text-sm leading-relaxed text-mist">
+                        Créez vos comptes ou invitations expirantes, définissez des espaces <code class="font-mono text-xs text-frost">PUBLIC_INTERNAL</code>
+                        ou <code class="font-mono text-xs text-frost">PRIVATE</code>, personnalisez statuts, couleurs, limites WIP et modules activés.
+                    </p>
+                </li>
+                <li class="card p-6">
+                    <span class="font-mono text-xs font-bold text-signal">03 // PILOTER</span>
+                    <h3 class="mt-3 text-lg font-semibold text-frost">Mon Espace &amp; raccourcis</h3>
+                    <p class="mt-2 text-sm leading-relaxed text-mist">
+                        Suivez retards et échéances à 7 jours dans « Mon Espace », ouvrez la palette
+                        <kbd class="rounded border border-line bg-ink-3 px-1.5 py-0.5 font-mono text-xs text-signal">Ctrl/Cmd+K</kbd>
+                        ou créez une tâche avec <kbd class="rounded border border-line bg-ink-3 px-1.5 py-0.5 font-mono text-xs text-signal">C</kbd>.
+                    </p>
+                </li>
+            </ol>
+
+            <!-- RBAC Matrix -->
+            <div class="card mt-8 p-6">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <span class="font-mono text-xs text-signal">// matrice RBAC (appliquée côté serveur)</span>
+                        <h3 class="mt-1 text-lg font-semibold text-frost">Contrôle d'accès sur chaque page et route API</h3>
+                    </div>
+                    <span class="chip">src/lib/permissions.ts</span>
+                </div>
+                <div class="mt-5 overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-line font-mono text-xs text-mist">
+                                <th class="pb-3 pr-4">Action</th>
+                                <th class="pb-3 px-3 text-center text-signal">Admin</th>
+                                <th class="pb-3 px-3 text-center">Chef de projet</th>
+                                <th class="pb-3 px-3 text-center">Membre</th>
+                                <th class="pb-3 pl-3 text-center">Lecteur</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-line text-mist">
+                            <tr>
+                                <td class="py-3 pr-4 text-frost">Utilisateurs, invitations, espaces, SMTP</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 px-3 text-center font-mono">—</td>
+                                <td class="py-3 px-3 text-center font-mono">—</td>
+                                <td class="py-3 pl-3 text-center font-mono">—</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3 pr-4 text-frost">Réglages, membres, statuts, epics, suppression projet</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 px-3 text-center font-mono">—</td>
+                                <td class="py-3 pl-3 text-center font-mono">—</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3 pr-4 text-frost">Tâches, assignation, sous-tâches, dépendances, fichiers</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 pl-3 text-center font-mono">—</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3 pr-4 text-frost">Consultation des tâches &amp; téléchargement pièces jointes</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 px-3 text-center font-mono text-signal">✓</td>
+                                <td class="py-3 pl-3 text-center font-mono text-signal">✓</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Stack technique & Architecture ===== -->
+        <section id="architecture" class="container-page py-16 lg:py-24 reveal">
+            <p class="font-mono text-sm text-signal">// stack &amp; choix techniques</p>
+            <h2 class="mt-3 text-3xl font-bold tracking-tight text-frost sm:text-4xl">
+                Architecture robuste, typée et testable
+            </h2>
+
+            <ul class="mt-6 flex flex-wrap gap-2" aria-label="Technologies utilisées">
+                <li class="chip">Next.js 15</li>
+                <li class="chip">React 19</li>
+                <li class="chip">TypeScript</li>
+                <li class="chip">PostgreSQL 16</li>
+                <li class="chip">Prisma 6</li>
+                <li class="chip">Tailwind CSS v4</li>
+                <li class="chip">TanStack Query</li>
+                <li class="chip">@dnd-kit</li>
+                <li class="chip">Tiptap 3 Markdown</li>
+                <li class="chip">Zod 4</li>
+                <li class="chip">@node-rs/argon2</li>
+                <li class="chip">Nodemailer</li>
+                <li class="chip">Vitest</li>
+                <li class="chip">Docker</li>
+            </ul>
+
+            <div class="mt-8 grid gap-6 md:grid-cols-2">
+                <div class="card p-6">
+                    <h3 class="text-lg font-semibold text-frost">Cohérence des données &amp; concurrence</h3>
+                    <ul class="mt-4 space-y-3 text-sm text-mist">
+                        <li class="flex items-start gap-2.5">
+                            <span class="font-mono text-signal">→</span>
+                            <span><strong class="text-frost">Rangs fractionnaires</strong> (<code class="font-mono text-xs text-frost">fractional-indexing</code>) avec rééquilibrage et retry en transaction <code class="font-mono text-xs text-frost">Serializable</code>.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="font-mono text-signal">→</span>
+                            <span><strong class="text-frost">Détection de cycles serveur</strong> avant écriture sur les sous-tâches parent/enfant et les dépendances <code class="font-mono text-xs text-frost">Bloque / Bloqué par</code>.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="font-mono text-signal">→</span>
+                            <span><strong class="text-frost">AuthProvider isolé</strong> : provider <code class="font-mono text-xs text-frost">local</code> actif aujourd'hui, contrat prêt pour brancher un provider OIDC sans modifier les écrans.</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="card p-6">
+                    <h3 class="text-lg font-semibold text-frost">Stockage, sauvegarde &amp; tests</h3>
+                    <ul class="mt-4 space-y-3 text-sm text-mist">
+                        <li class="flex items-start gap-2.5">
+                            <span class="font-mono text-signal">→</span>
+                            <span><strong class="text-frost">Pièces jointes durcies</strong> : clés UUID, liste blanche de signatures binaires (images, PDF, OOXML, OLE), limite 10 Mo, nettoyage disque post-commit.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="font-mono text-signal">→</span>
+                            <span><strong class="text-frost">Sauvegarde à chaud</strong> : scripts documentés <code class="font-mono text-xs text-frost">pg_dump</code> + archive <code class="font-mono text-xs text-frost">uploads</code> et restauration complète.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="font-mono text-signal">→</span>
+                            <span><strong class="text-frost">Couverture de validation</strong> : tests unitaires Vitest + 7 suites d'intégration automatisées (<code class="font-mono text-xs text-frost">jalon1</code> à <code class="font-mono text-xs text-frost">jalon4</code>, <code class="font-mono text-xs text-frost">security-checks</code>).</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Installation / Déploiement ===== -->
+        <section id="installation" class="container-page py-16 lg:py-24 reveal">
+            <p class="font-mono text-sm text-signal">// démarrage rapide</p>
+            <h2 class="mt-3 text-3xl font-bold tracking-tight text-frost sm:text-4xl">
+                En ligne en 2 commandes, même sans Internet
+            </h2>
+
+            <div class="card mt-8 p-6">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <span class="font-mono text-xs text-mist">Choisissez votre mode de déploiement</span>
+                    <div class="flex flex-wrap gap-2" role="tablist" aria-label="Mode de déploiement">
+                        <button type="button" role="tab" aria-selected="true" data-deploy="docker"
+                            class="deploy-tab btn-ghost !px-3 !py-1.5 !text-xs !bg-signal !text-ink !border-signal">Docker (connecté)</button>
+                        <button type="button" role="tab" aria-selected="false" data-deploy="airgap"
+                            class="deploy-tab btn-ghost !px-3 !py-1.5 !text-xs">Air-gapped (hors ligne)</button>
+                        <button type="button" role="tab" aria-selected="false" data-deploy="dev"
+                            class="deploy-tab btn-ghost !px-3 !py-1.5 !text-xs">Dev local</button>
+                    </div>
+                </div>
+
+                <div class="mt-5">
+                    <!-- Docker -->
+                    <div data-deploy-panel="docker" class="deploy-panel relative">
+                        <pre class="overflow-x-auto rounded-xl border border-line bg-ink p-4 pr-24 font-mono text-xs leading-6 text-frost sm:text-sm"><code>cp .env.example .env        # personnaliser les mots de passe et APP_URL
+docker compose up -d        # télécharge ghcr.io/kaenoo/gestion-projets:latest
+# Ouvrir http://localhost:3000</code></pre>
+                        <button type="button" class="copy-btn absolute right-3 top-3 rounded-lg border border-line-2 bg-ink-2 px-3 py-1 font-mono text-xs text-signal transition hover:border-signal hover:bg-signal/10"
+                            data-copy="cp .env.example .env&#10;docker compose up -d">Copier</button>
+                    </div>
+
+                    <!-- Air-gapped -->
+                    <div data-deploy-panel="airgap" class="deploy-panel relative hidden">
+                        <pre class="overflow-x-auto rounded-xl border border-line bg-ink p-4 pr-24 font-mono text-xs leading-6 text-frost sm:text-sm"><code># Sur une machine connectée :
+docker pull ghcr.io/kaenoo/gestion-projets:latest
+docker save ghcr.io/kaenoo/gestion-projets:latest postgres:16-alpine -o gestion-projets-images.tar
+sha256sum gestion-projets-images.tar &gt; gestion-projets-images.tar.sha256
+
+# Sur le serveur interne sans Internet :
+sha256sum -c gestion-projets-images.tar.sha256
+docker load -i gestion-projets-images.tar
+docker compose up -d --no-build</code></pre>
+                        <button type="button" class="copy-btn absolute right-3 top-3 rounded-lg border border-line-2 bg-ink-2 px-3 py-1 font-mono text-xs text-signal transition hover:border-signal hover:bg-signal/10"
+                            data-copy="docker pull ghcr.io/kaenoo/gestion-projets:latest&#10;docker save ghcr.io/kaenoo/gestion-projets:latest postgres:16-alpine -o gestion-projets-images.tar&#10;docker load -i gestion-projets-images.tar&#10;docker compose up -d --no-build">Copier</button>
+                    </div>
+
+                    <!-- Dev -->
+                    <div data-deploy-panel="dev" class="deploy-panel relative hidden">
+                        <pre class="overflow-x-auto rounded-xl border border-line bg-ink p-4 pr-24 font-mono text-xs leading-6 text-frost sm:text-sm"><code>npm ci
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+npx prisma migrate deploy
+npm run db:seed
+npm run dev</code></pre>
+                        <button type="button" class="copy-btn absolute right-3 top-3 rounded-lg border border-line-2 bg-ink-2 px-3 py-1 font-mono text-xs text-signal transition hover:border-signal hover:bg-signal/10"
+                            data-copy="npm ci&#10;docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db&#10;npx prisma migrate deploy&#10;npm run db:seed&#10;npm run dev">Copier</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== CTA band ===== -->
+        <section class="container-page pb-20 lg:pb-28 reveal">
+            <div class="card relative overflow-hidden p-8 sm:p-12">
+                <div class="pointer-events-none absolute inset-0 bg-grid opacity-40" aria-hidden="true"></div>
+                <div class="relative flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+                    <div>
+                        <h2 class="text-2xl font-bold tracking-tight text-frost sm:text-3xl">Explorer le code source</h2>
+                        <p class="mt-2 max-w-md text-mist">Schéma Prisma, documentation d'architecture et tests d'intégration disponibles sur GitHub.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-4">
+                        <a href="https://github.com/Kaenoo/gestion-projets" target="_blank" rel="noopener" class="btn-primary !px-6 !py-3">
+                            Voir sur GitHub
+                        </a>
+                        <a href="https://kaenoo.github.io/myProjects.html" class="btn-ghost !px-6 !py-3">Tous mes projets</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===== Footer ===== -->
+    <footer class="border-t border-line bg-ink-2/60">
+        <div class="container-page flex flex-col items-center justify-between gap-6 py-10 sm:flex-row">
+            <div class="flex items-center gap-3">
+                <img src="./favicon.svg" alt="" class="h-7 w-7">
+                <p class="font-mono text-sm text-mist">© <span id="year">2026</span> Kaenoo — Gestion de projets.</p>
+            </div>
+            <ul class="flex gap-8 font-mono text-sm">
+                <li><a href="https://kaenoo.github.io/" class="text-mist transition-colors hover:text-signal">Portfolio</a></li>
+                <li><a href="https://github.com/Kaenoo/gestion-projets" target="_blank" rel="noopener" class="text-mist transition-colors hover:text-signal">GitHub</a></li>
+                <li><a href="https://kaenoo.github.io/myProjects.html" class="text-mist transition-colors hover:text-signal">Projets</a></li>
+            </ul>
+        </div>
+    </footer>
+
+    <script>
+        (() => {
+            "use strict";
+            // Reveal on scroll
+            const revealObserver = new IntersectionObserver(
+                (entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting) entry.target.classList.add("active");
+                    }
+                },
+                { threshold: 0.1 }
+            );
+            document.querySelectorAll(".reveal").forEach((el) => revealObserver.observe(el));
+
+            // Header scroll elevation
+            const header = document.getElementById("site-header");
+            const onScroll = () => {
+                if (!header) return;
+                if (window.scrollY > 8) {
+                    header.classList.add("border-line", "bg-ink/80", "backdrop-blur");
+                } else {
+                    header.classList.remove("border-line", "bg-ink/80", "backdrop-blur");
+                }
+            };
+            window.addEventListener("scroll", onScroll, { passive: true });
+            onScroll();
+
+            // Mobile menu
+            const toggle = document.getElementById("menu-toggle");
+            const mobileMenu = document.getElementById("mobile-menu");
+            if (toggle && mobileMenu) {
+                toggle.addEventListener("click", () => {
+                    const open = !mobileMenu.classList.toggle("hidden");
+                    toggle.setAttribute("aria-expanded", String(open));
+                });
+            }
+
+            // Footer year
+            const year = document.getElementById("year");
+            if (year) year.textContent = String(new Date().getFullYear());
+
+            // Hero interactive view switcher (Kanban / Liste / Gantt)
+            const viewTabs = document.querySelectorAll(".preview-tab");
+            const viewPanels = document.querySelectorAll(".preview-panel");
+            viewTabs.forEach((tab) => {
+                tab.addEventListener("click", () => {
+                    const target = tab.dataset.view;
+                    viewTabs.forEach((t) => {
+                        const active = t.dataset.view === target;
+                        t.setAttribute("aria-selected", String(active));
+                        t.classList.toggle("bg-signal", active);
+                        t.classList.toggle("text-ink", active);
+                        t.classList.toggle("text-mist", !active);
+                    });
+                    viewPanels.forEach((p) => {
+                        p.classList.toggle("hidden", p.dataset.viewPanel !== target);
+                    });
+                });
+            });
+
+            // Deploy tabs
+            const deployTabs = document.querySelectorAll(".deploy-tab");
+            const deployPanels = document.querySelectorAll(".deploy-panel");
+            deployTabs.forEach((tab) => {
+                tab.addEventListener("click", () => {
+                    const target = tab.dataset.deploy;
+                    deployTabs.forEach((t) => {
+                        const active = t.dataset.deploy === target;
+                        t.setAttribute("aria-selected", String(active));
+                        t.classList.toggle("!bg-signal", active);
+                        t.classList.toggle("!text-ink", active);
+                        t.classList.toggle("!border-signal", active);
+                    });
+                    deployPanels.forEach((p) => {
+                        p.classList.toggle("hidden", p.dataset.deployPanel !== target);
+                    });
+                });
+            });
+
+            // Copy buttons
+            document.querySelectorAll(".copy-btn").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    const text = btn.dataset.copy || "";
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        const prev = btn.textContent;
+                        btn.textContent = "Copié ✓";
+                        setTimeout(() => { btn.textContent = prev; }, 1600);
+                    } catch {
+                        btn.textContent = "Erreur";
+                    }
+                });
+            });
+        })();
+    </script>
+</body>
+
+</html>
