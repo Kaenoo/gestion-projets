@@ -1,0 +1,32 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+uploads/
+
+# Demo locale (ne pas pousser)
+prisma/seed-demo.mjs
+
+# Build / TS
+*.tsbuildinfo
+next-env.d.ts
+
+# Dumps / sauvegardes / archives
+*.dump
+*.dump.sql
+*.sql.gz
+*.tar
+*.tar.gz
+*.tgz
+
+# OS / éditeur / logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vscode/
+.idea/

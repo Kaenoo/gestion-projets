@@ -1,0 +1,5 @@
+# Override minimal pour itérer en local : PostgreSQL seul, jamais exposé hors de la machine.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

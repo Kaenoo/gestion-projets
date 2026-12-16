@@ -1,0 +1,30 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+uploads
+
+# Demo locale
+prisma/seed-demo.mjs
+
+# Build / TS
+*.tsbuildinfo
+next-env.d.ts
+
+# Dumps / sauvegardes / archives
+*.dump
+*.dump.sql
+*.sql.gz
+*.tar
+*.tar.gz
+*.tgz
+
+# OS / éditeur / logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.vscode/
+.idea/

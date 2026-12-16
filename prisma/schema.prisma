@@ -1,0 +1,467 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GlobalRole {
+  ADMIN
+  USER
+}
+
+enum ProjectRole {
+  MANAGER
+  MEMBER
+  VIEWER
+}
+
+enum Visibility {
+  PUBLIC_INTERNAL
+  PRIVATE
+}
+
+enum StatusCategory {
+  BACKLOG
+  UNSTARTED
+  STARTED
+  COMPLETED
+  CANCELED
+}
+
+enum Priority {
+  URGENT
+  HIGH
+  NORMAL
+  LOW
+  NONE
+}
+
+enum FieldType {
+  TEXT
+  NUMBER
+  DATE
+  SELECT
+  BOOLEAN
+  USER
+}
+
+enum MilestoneStatus {
+  OPEN
+  REACHED
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String?
+  authProvider String        @default("local")
+  externalId   String?
+  avatarPath   String?
+  role         GlobalRole    @default(USER)
+  disabled     Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  sessions     Session[]
+  spaces       SpaceMember[]
+  projects     ProjectMember[]
+  groups       GroupMember[]
+  owned        Task[]        @relation("owner")
+  assigned     TaskAssignee[]
+  comments     Comment[]     @relation("commentAuthor")
+  attachments  Attachment[]  @relation("attachmentUploader")
+  timeEntries  TimeEntry[]   @relation("timeEntryUser")
+  activities   Activity[]    @relation("activityActor")
+  notifications Notification[]
+  notificationPrefs NotificationPref[]
+  savedFilters SavedFilter[]
+  invitationsCreated Invitation[] @relation("invitationCreator")
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ip        String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+}
+
+model Invitation {
+  id          String     @id @default(cuid())
+  email       String
+  tokenHash   String     @unique
+  role        GlobalRole @default(USER)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdById String?
+  createdBy   User?      @relation("invitationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([email, expiresAt])
+}
+
+model Space {
+  id           String             @id @default(cuid())
+  name         String
+  members      SpaceMember[]
+  groupMembers SpaceGroupMember[]
+  projects     Project[]
+}
+
+model SpaceMember {
+  spaceId String
+  userId  String
+  role    ProjectRole
+  space   Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([spaceId, userId])
+}
+
+model Group {
+  id          String               @id @default(cuid())
+  name        String               @unique
+  description String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  members     GroupMember[]
+  spaces      SpaceGroupMember[]
+  projects    ProjectGroupMember[]
+}
+
+model GroupMember {
+  groupId String
+  userId  String
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+model SpaceGroupMember {
+  spaceId String
+  groupId String
+  role    ProjectRole
+  space   Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  group   Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([spaceId, groupId])
+  @@index([groupId])
+}
+
+model ProjectGroupMember {
+  projectId String
+  groupId   String
+  role      ProjectRole
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  group     Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, groupId])
+  @@index([groupId])
+}
+
+model Project {
+  id                String          @id @default(cuid())
+  spaceId           String
+  name              String
+  description       String?
+  visibility        Visibility      @default(PRIVATE)
+  isTemplate        Boolean         @default(false)
+  epicsEnabled      Boolean         @default(false)
+  milestonesEnabled Boolean         @default(false)
+  timeEnabled       Boolean         @default(false)
+  fieldsEnabled     Boolean         @default(false)
+  depsEnabled       Boolean         @default(false)
+  autoArchiveDays   Int?            @default(30)
+  taskSeq           Int             @default(0)
+  space             Space                @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  members           ProjectMember[]
+  groupMembers      ProjectGroupMember[]
+  statuses          Status[]
+  tasks             Task[]
+  epics             Epic[]
+  milestones        Milestone[]
+  tags              Tag[]
+  fields            CustomField[]
+  activities        Activity[]
+  savedFilters      SavedFilter[]
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  role      ProjectRole
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+}
+
+model Status {
+  id          String         @id @default(cuid())
+  projectId   String
+  name        String
+  color       String
+  category    StatusCategory
+  position    Int
+  description String?
+  wipLimit    Int?
+  project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+}
+
+model Epic {
+  id        String  @id @default(cuid())
+  projectId String
+  title     String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+}
+
+model Milestone {
+  id          String          @id @default(cuid())
+  projectId   String
+  title       String
+  description String?
+  dueDate     DateTime
+  status      MilestoneStatus @default(OPEN)
+  color       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+
+  @@index([projectId, dueDate])
+}
+
+model Tag {
+  id        String  @id @default(cuid())
+  projectId String
+  name      String
+  color     String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+
+  @@unique([projectId, name])
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  projectId   String
+  number      Int
+  statusId    String
+  epicId      String?
+  milestoneId String?
+  parentId    String?
+  ownerId     String
+  title       String
+  description String       @default("")
+  priority    Priority     @default(NONE)
+  rank        String
+  startDate   DateTime?
+  dueDate     DateTime?
+  estimateMin Int?
+  completedAt DateTime?
+  archivedAt  DateTime?
+  isTemplate  Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status      Status       @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  epic        Epic?        @relation(fields: [epicId], references: [id], onDelete: SetNull)
+  milestone   Milestone?   @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  parent      Task?        @relation("sub", fields: [parentId], references: [id], onDelete: SetNull)
+  subtasks    Task[]       @relation("sub")
+  owner       User         @relation("owner", fields: [ownerId], references: [id])
+  assignees   TaskAssignee[]
+  tags        Tag[]
+  checklist   ChecklistItem[]
+  comments    Comment[]
+  attachments Attachment[]
+  timeEntries TimeEntry[]
+  fieldValues CustomFieldValue[]
+  blocking    Dependency[] @relation("blocker")
+  blockedBy   Dependency[] @relation("blocked")
+  activities  Activity[]
+
+  @@unique([projectId, number])
+  @@index([statusId, rank])
+  @@index([dueDate])
+  @@index([milestoneId])
+  @@index([projectId, archivedAt])
+}
+
+model TaskAssignee {
+  taskId String
+  userId String
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, userId])
+  @@index([userId])
+}
+
+model Dependency {
+  blockerId String
+  blockedId String
+  blocker   Task @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   Task @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+}
+
+model ChecklistItem {
+  id     String  @id @default(cuid())
+  taskId String
+  label  String
+  done   Boolean @default(false)
+  rank   String
+  task   Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  taskId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    User     @relation("commentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+}
+
+model Attachment {
+  id         String   @id @default(cuid())
+  taskId     String
+  uploaderId String
+  fileName   String
+  storageKey String   @unique
+  mimeType   String
+  size       Int
+  createdAt  DateTime @default(now())
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploader   User     @relation("attachmentUploader", fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model TimeEntry {
+  id      String   @id @default(cuid())
+  taskId  String
+  userId  String
+  minutes Int
+  date    DateTime
+  comment String?
+  task    Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user    User     @relation("timeEntryUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([userId])
+}
+
+model CustomField {
+  id        String             @id @default(cuid())
+  projectId String
+  name      String
+  type      FieldType
+  options   String[]
+  position  Int                @default(0)
+  project   Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  values    CustomFieldValue[]
+}
+
+model CustomFieldValue {
+  taskId      String
+  fieldId     String
+  textValue   String?
+  numberValue Float?
+  dateValue   DateTime?
+  boolValue   Boolean?
+  userValue   String?
+  task        Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  field       CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, fieldId])
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  projectId String
+  taskId    String?
+  actorId   String
+  field     String
+  oldValue  Json?
+  newValue  Json?
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor     User     @relation("activityActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@index([projectId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  taskId    String?
+  projectId String?
+  actorId   String?
+  message   String    @default("")
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+model NotificationPref {
+  userId String
+  type   String
+  inApp  Boolean @default(true)
+  email  Boolean @default(true)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, type])
+}
+
+model SavedFilter {
+  id        String  @id @default(cuid())
+  userId    String
+  projectId String
+  name      String
+  query     Json
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, projectId])
+}
+
+model SmtpConfig {
+  id          Int     @id @default(1)
+  enabled     Boolean @default(false)
+  host        String
+  port        Int
+  secure      Boolean
+  encryption  String  @default("STARTTLS")
+  username    String?
+  passwordEnc String?
+  fromEmail   String  @default("")
+}
