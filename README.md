@@ -13,140 +13,104 @@ Si l’application est servie via une IP ou un nom d’hôte LAN, définir `APP_
 (ex. `APP_URL=http://192.168.1.42:3000`) pour la protection CSRF. Sans proxy, l’en-tête `Host`
 suffit ; derrière un proxy local, renseigner `X-Forwarded-Host`.
 
-## Jalon 1 livré
+Voici une proposition de structure pour le `README.md` de votre dépôt GitHub, réorganisée par **domaines fonctionnels** et **choix techniques** plutôt que par chronologie de développement.
 
-- Administration (`/admin`) : création, désactivation/réactivation et réinitialisation du mot de
-  passe des comptes.
-- Purge immédiate des sessions à la désactivation, au changement de mot de passe et à la
-  réinitialisation admin ; protection du dernier administrateur actif.
-- Invitations à usage unique et expirantes (`/admin/invitations`), liens invalidés lorsqu’une
-  nouvelle invitation est émise pour la même adresse.
-- Mon compte (`/mon-compte`) : changement du mot de passe avec vérification de l’ancien, avatar
-  local (PNG/JPEG/WebP/GIF, 2 Mo max) stocké dans `uploads/avatars`, servi par une route
-  authentifiée avec `nosniff`.
-- Espaces et rôles `MANAGER` / `MEMBER` / `VIEWER` (`/admin/spaces`), visibilité
-  `PUBLIC_INTERNAL` / `PRIVATE`.
-- Réglages projet (`/projects/[id]/settings`) : nom, visibilité, modules activables, statuts
-  (nom, couleur, ordre, catégorie système), membres et suppression du projet.
-- Matrice RBAC appliquée côté serveur sur chaque page et chaque route API (`src/lib/permissions.ts`).
-- Authentification isolée derrière `AuthProvider` (`src/lib/auth-provider.ts`) ; seul le provider
-  `local` est actif, un provider OIDC pourra être ajouté sans modifier les écrans.
-- Règle de suppression d’un statut : interdite si des tâches y sont rattachées, sauf
-  `targetStatusId` de réaffectation vers un autre statut du même projet, dans la même transaction.
+## ✨ Fonctionnalités principales
 
-## Jalon 2 livré
+### 📊 Vues Projet & Navigation rapide
 
-- **Panneau de tâche** ouvert directement depuis une carte du Kanban (slide-over), sans changer de
-  vue ; fermeture par le bouton, le fond ou Échap. Thèmes clair et sombre.
-- ** Collaboration** : 0..N assignés + un `Owner` (créateur par défaut, transférable, pouvant être
-  assigné), limités aux collaborateurs effectifs du projet.
-- **Description** Tiptap Markdown WYSIWYG embarqué (`@tiptap/markdown`) : titres, listes, tableaux,
-  blocs de code, checklists, gras/italique/citation. Aucun CDN ni appel réseau externe.
-- **Structure** : sous-tâches parent/enfant avec anti-cycle serveur, checklists avec progression,
-  priorités, étiquettes colorées configurables par projet.
-- **Planning** : dates de début/échéance validées, dépendances `Bloque` / `Bloqué par` avec
-  détection de cycles, module activable par projet.
-- **Epics** conditionnels (`epicsEnabled`) : création, association et refus d’écriture si le module
-  est désactivé.
-- **Pièces jointes** : glisser-déposer, images avec aperçu, PDF et documents bureautiques, signatures
-  binaires vérifiées, 10 Mo maximum, noms UUID, anti path traversal, téléchargement soumis au RBAC
-  du projet et en-tête `nosniff`. Volume Docker local `uploads`.
-- **Commentaires** avec `@mention` des collaborateurs et historique d’activité immuable
-  (auteur, champ, avant/après, horodatage).
-- **Temps réel** : flux SSE par projet pour les mutations de tâches, commentaires, déplacements,
-  pièces jointes et réglages ; invalidations TanStack Query optimistes côté client.
+* **Tableau Kanban (façon GitHub Projects)** :
+* Colonnes personnalisables (nom, couleur, description, catégorie système, limite WIP avec alerte de dépassement).
+* Glisser-déposer fluide (`@dnd-kit`) avec aperçu en direct, mode *stack* automatique (toute tâche déplacée arrive en tête de colonne) et limitation d'affichage sur les colonnes terminales (`Terminé` / `Annulé`).
+* Filtres rapides combinables (texte, assigné, priorité, étiquette, Epic), regroupement dynamique et masquage local de colonnes.
 
-## Patch UX 2.5
 
-- Overlay du panneau semi-transparent (`bg-black/50 backdrop-blur-[1px]`) laissant le Kanban visible ;
-  aucun bouton n’a de fond primaire par défaut, les actions discrètes sont en style ghost.
-- Barre d’outils Tiptap compacte en icônes avec tooltips français et état actif ; grille 8×8 pour
-  insérer un tableau et barre contextuelle pour lignes/colonnes/suppression.
-- CSS ProseMirror corrigée : listes alignées, checklists en `flex` sans puce, titres, citations,
-  blocs de code et tableaux propres (clair/sombre).
-- Description enregistrée après 2,5 s d’inactivité ou au changement de focus, sans écriture si le
-  Markdown normalisé est identique ; historique fusionné par fenêtre de 2 minutes et affiché en
-  phrases françaises lisibles (détail de description replié).
-- Kanban : `DragOverlay`, aperçu direct dans la colonne cible sur `onDragOver`, colonne survolée
-  mise en évidence, roll back du cache en cas d’erreur API.
+* **Vue Liste dense** :
+* Tableau haute densité avec tri multi-colonnes (`Maj + Clic`), édition *inline* optimiste (statut, priorité, assignés, échéances) et sauvegarde de vues filtrées personnalisées.
 
-## Patch 2.6 — Finition UX, stack, réglages & archivage
 
-- Grille d’insertion de tableau corrigée (`w-max`, 8 colonnes, cases carrées, libellé sans retour) ;
-  champs d’ajout rapide Checklist/Sous-tâches en pleine largeur avec bouton aligné à droite.
-- **Stack** : toute tâche changeant de colonne arrive en tête de la colonne cible ; les colonnes
-  `Terminé`/`Annulé` sont en stack pur (aucun réordonnancement manuel), les colonnes actives restent
-  réordonnables par glisser-déposer. Limite de 20 cartes récentes par colonne terminale avec bouton
-  « Afficher les X autres ».
-- **Archivage doux** : `completedAt`/`archivedAt` sur `Task`, auto-archivage paresseux configurable
-  (Jamais / 7 / 14 / 30 / 90 j), tiroir « Archives » avec restauration en 1 clic, archivage depuis le
-  panneau et action « Archiver les terminées ». Aucune suppression de tâche.
-- **Réglages projet** repensés (navigation latérale, cartes sobres, switches avec sauvegarde
-  immédiate, statuts réordonnables au clavier via `@dnd-kit`, libellés 100 % français, palette de
-  couleurs, modale de suppression sécurisée, combobox de membres avec rôles modifiables en direct).
+* **Vue Gantt interactive** :
+* Zooms multiples (Jour, Semaine, Mois, Trimestre), hiérarchie repliable (`Epics → Tâches → Sous-tâches`), visualisation SVG des dépendances (`Bloque` / `Bloqué par`), déplacement et redimensionnement à la souris avec *snap* quotidien, et bac à sable de planification rapide pour les tâches non datées.
 
-## Jalon 3 — Vues projet, Mon Espace & ergonomie
 
-- **Shell desktop** : barre latérale repliable (Mon Espace, arborescence Espaces & Projets filtrée
-  par RBAC, Administration si `ADMIN`, Mon compte, déconnexion), en-tête avec recherche globale et
-  basculeur de thème persistant (`localStorage` + script bloquant anti-flash).
-- **Kanban façon GitHub Projects** : en-têtes de colonne (icône de catégorie, compteur `n` ou
-  `n / limite` avec alerte de dépassement, description courte, menu `...`, ajout rapide `+`),
-  menu en trois sections (colonne, tâches, position), masquage local des colonnes, archivage de
-  colonne, réordonnancement des colonnes. Cartes compactes : numéro, avatars empilés, titre 3
-  lignes, étiquettes/priorité/échéance (retard en rouge) et Epic si activé. Filtres rapides
-  (texte, assigné, priorité, étiquette, Epic) et regroupement par assigné/priorité/Epic. Le mode
-  stack et le réordonnancement intra-colonne du patch 2.6 sont préservés.
-- **Vue Liste** : tableau dense, tri multi-colonnes (Maj + clic), filtres combinables, édition
-  inline optimiste (statut avec `completedAt` et stack, priorité, assignés, échéance), toggle des
-  archivées, filtres sauvegardables (`SavedFilter`) et ouverture du panneau de tâche.
-- **Vue Gantt** : zooms Jour/Semaine/Mois/Trimestre, repère « Aujourd'hui », centrage, hiérarchie
-  repliable Epics → tâches → sous-tâches, flèches SVG `Bloque` si le module dépendances est actif,
-  déplacement et redimensionnement à la souris avec snap quotidien et rollback serveur, section
-  des tâches non planifiées avec planification rapide.
-- **Mon Espace** : page d'accueil transverse (retards et échéances à 7 jours, tâches assignées
-  regroupables, tâches dont je suis responsable) limitée aux projets accessibles et hors archives,
-  ouverture du panneau de tâche sans changer de page.
-- **Palette de commandes** `Ctrl/Cmd+K` : recherche instantanée de tâches et projets via l'API
-  (RBAC strict), changement de vue/thème et création rapide de tâche ; `C` ouvre la création
-  rapide (ignoré dans les champs et l'éditeur) ; `Échap` ferme palette, modales et panneau.
-- **Suppression de masse par statut** cantonnée aux Réglages, réservée aux chefs de projet, avec
-  confirmation du nombre exact de tâches et nettoyage des pièces jointes sur le volume `uploads`.
-- **Pièces jointes** : `Cache-Control: private, no-store`, `Content-Disposition: attachment` pour
-  les non-images, suppression unitaire et nettoyage disque à la suppression de tâche ou de projet.
+* **Mon Espace (Vue transverse)** :
+* Tableau de bord personnel centralisant les retards, les échéances à 7 jours, les tâches assignées et celles sous votre responsabilité sur l'ensemble des projets accessibles.
 
-## Jalon 4 — Modules avancés, Notifications (Inbox + SMTP) & Durcissement
 
-- **Shell persistant & polish desktop-first** : layout Next.js persistant `src/app/(app)/layout.tsx`
-  empêchant tout démontage de la barre latérale lors des navigations ; état `sidebarCollapsed`
-  persisté par cookie lu côté serveur (zéro flash), transition uniquement au clic explicite ou
-  `Ctrl/Cmd+B`, infobulles en mode replié. Topbar avec barre de recherche élargie, raccourci
-  `+ Nouvelle tâche` (`C`) et cloche Inbox temps réel. « Mon Espace » en 2 colonnes avec onglets
-  dédupliqués (`Assignées` / `Responsable` / `Toutes`), masquage des terminées par défaut, lignes
-  compactes façon Linear, bandeau échéances compact et modale `+ Nouveau projet`.
-- **Suivi du temps** (`timeEnabled`) : estimation initiale ergonomique (`2h30`, `45m`), journal des
-  saisies (durée, date, commentaire, suppression auteur ou `MANAGER`), barre Estimé vs Réalisé avec
-  détection de dépassement, indicateur de temps dans la vue Liste.
-- **Champs personnalisés typés** (`fieldsEnabled`) : configuration dans les Réglages (`TEXT`,
-  `NUMBER`, `DATE`, `SELECT`, `BOOLEAN`, `USER`), renommage, réordonnancement et suppression ;
-  édition dans `TaskPanel` avec validation serveur stricte et historique ; affichage et filtrage
-  dans la vue Liste (compatible `SavedFilter`).
-- **Modèles & Duplication profonde** : marquage modèle projet/tâche (`isTemplate`), création de
-  projet depuis un modèle (copie transactionnelle des modules, statuts, étiquettes, champs
-  personnalisés et tâches modèles sans commentaires ni historique), duplication profonde de tâche
-  (copie description, priorité, étiquettes, estimation, sous-tâches et checklists réinitialisées).
-- **Notifications Inbox + SMTP interne** : événements `ASSIGNED`, `MENTION`, `COMMENT`,
-  `STATUS_CHANGED`, `DUE_SOON` (exclusion systématique de l'auteur, vérification RBAC). Cloche
-  Inbox avec badge temps réel (SSE `/api/me/notifications/events`), filtres et marquage lu. Matrice
-  de préférences In-app / E-mail dans `/mon-compte`. Configuration SMTP réservée `ADMIN` dans
-  `/admin/smtp` (mot de passe chiffré AES-256-GCM au repos via `APP_ENCRYPTION_KEY`, bouton de
-  test, envoi asynchrone non bloquant avec bascule silencieuse en Inbox seule si désactivé).
-- **Durcissement & Audit 100 % Offline** : vulnérabilités `critical` (Vitest/tinypool) et `high`
-  (`prisma`/`deepmerge-ts`/`effect`, `zod`) corrigées. Seule alerte résiduelle connue dans `npm audit` :
-  `postcss <=8.5.22` embarqué en dépendance interne de `next@15.5.x` (strictement utilisé au
-  *build-time* pour compiler le CSS interne, jamais exposé à du CSS utilisateur au runtime ; sa
-  correction imposerait une migration majeure vers `next@16`). Zéro requête réseau externe vérifiée
-  dans le bundle compilé (aucune Google Font, CDN ni Gravatar).
+* **Productivité & Raccourcis clavier** :
+* Palette de commandes globale (`Ctrl/Cmd + K`) pour rechercher instantanément un projet ou une tâche, changer de vue ou basculer le thème (Clair / Sombre).
+* Raccourcis natifs : `C` pour créer une tâche rapidement, `Ctrl/Cmd + B` pour replier la navigation latérale, `Échap` pour fermer les panneaux.
+
+
+
+---
+
+### 📝 Gestion avancée des tâches
+
+* **Panneau latéral (Slide-over)** : Édition complète sans quitter la vue en cours, synchronisée en **temps réel** via Server-Sent Events (SSE) et mises à jour optimistes (TanStack Query).
+* **Éditeur Markdown WYSIWYG embarqué** : Basé sur Tiptap (`@tiptap/markdown`), supportant titres, listes, checklists interactives, blocs de code, citations et tableaux (grille d'insertion 8×8) avec sauvegarde automatique intelligente.
+* **Structuration & Collaboration** :
+* Attribution multi-assignés (`0..N`) + un responsable unique (`Owner`).
+* Sous-tâches hiérarchiques (avec protection anti-cycle), checklists avec barre de progression, priorités et étiquettes colorées par projet.
+* Commentaires avec `@mentions` et historique d'activité immuable (regroupé par fenêtre de 2 minutes).
+
+
+* **Gestion des pièces jointes sécurisée** :
+* Glisser-déposer jusqu'à 10 Mo par fichier (aperçu natif pour les images, support PDF et bureautique).
+* Stockage local isolé sur volume Docker (`uploads`), renommage UUID, vérification des signatures binaires, protection *anti-path traversal* et téléchargement contrôlé par droits d'accès avec en-tête `nosniff`.
+
+
+* **Cycle de vie & Archivage doux** :
+* Aucune suppression accidentelle : archivage manuel ou automatique configurable par projet (7, 14, 30, 90 jours) avec tiroir d'archives et restauration en un clic.
+
+
+
+---
+
+### 🧩 Modules activables par projet
+
+Chaque projet dispose de réglages dédiés permettant d'activer uniquement les outils nécessaires à l'équipe :
+
+* **Epics** : Regroupement macro des tâches et suivi transversal.
+* **Dépendances** : Liaison `Bloque` / `Bloqué par` entre tâches avec détection automatique des boucles circulaires.
+* **Suivi du temps (`Time Tracking`)** : Estimation initiale (`2h30`, `45m`), journal de saisie des temps passés, jauge *Estimé vs Réalisé* avec alerte de dépassement.
+* **Champs personnalisés typés** : Ajout de métadonnées sur mesure (`Texte`, `Nombre`, `Date`, `Liste déroulante`, `Booléen`, `Utilisateur`) éditables dans les tâches et filtrables en vue Liste.
+* **Modèles & Duplication profonde** : Conversion de projets ou de tâches en modèles réutilisables (clonage transactionnel de la structure, statuts, étiquettes et champs sans l'historique).
+
+---
+
+### 🔔 Notifications & Communication
+
+* **Inbox temps réel** : Cloche de notification avec compteur instantané (flux SSE) pour les assignations, `@mentions`, nouveaux commentaires, changements de statut et échéances proches.
+* **Relais SMTP interne (Optionnel)** : Configuration serveur mail réservée aux administrateurs avec chiffrement des identifiants au repos (**AES-256-GCM**), envoi asynchrone non bloquant et matrice de préférences utilisateur (In-app vs E-mail) par type d'événement.
+
+---
+
+### 🛡️ Administration, Sécurité & Contrôle d'accès
+
+* **Organisation & RBAC strict** :
+* Structuration en **Espaces** (`PUBLIC_INTERNAL` ou `PRIVATE`) et **Projets**, régis par des rôles granulaires (`MANAGER`, `MEMBER`, `VIEWER`).
+* Matrice de permissions vérifiée côté serveur sur chaque page et chaque point d'accès API.
+
+
+* **Gestion des comptes & Authentification** :
+* Architecture isolée derrière une interface `AuthProvider` (authentification locale active, prête pour l'intégration future d'un fournisseur OIDC).
+* Système d'invitations par lien unique à durée limitée, gestion des profils et avatars locaux (`/mon-compte`), révocation immédiate des sessions lors d'une désactivation ou d'un changement de mot de passe.
+
+
+* **100 % Offline & Confidentialité** :
+* Zéro dépendance réseau externe au *runtime* : aucune requête vers des CDN tiers, Google Fonts ou Gravatar. Toutes les polices, icônes, médias et pièces jointes sont servis localement.
+
+
+
+---
+
+## 🛠️ Stack Technique
+
+* **Frontend** : Next.js 15 (App Router), React, TypeScript, Tailwind CSS, TanStack Query, `@dnd-kit`, Tiptap.
+* **Backend & Temps réel** : Next.js API Routes, Server-Sent Events (SSE), Prisma ORM.
+* **Sécurité** : Contrôle d'accès RBAC serveur, chiffrement AES-256-GCM (secrets SMTP), validation stricte des schémas et des fichiers binaires.
+* **Déploiement** : Conteneurisation Docker avec persistance locale via volumes (`uploads`).
 
 ## Vérifications
 
