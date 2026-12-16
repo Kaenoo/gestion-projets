@@ -1,9 +1,11 @@
 # Gestion de projets
 
 ## Démarrage (machine connectée)
+Aucun code source requis : l'application utilise l'image publiée `ghcr.io/kaenoo/gestion-projets:latest`.
+
 ```bash
 cp .env.example .env        # changer les mots de passe
-docker compose up -d --build
+docker compose up -d        # télécharge l'image automatiquement
 ```
 Ouvrir http://localhost:3000
 
@@ -161,14 +163,14 @@ node tests/integration/jalon3.mjs
 node tests/integration/jalon4.mjs
 ```
 
-Les tests d’intégration nécessitent les containers démarrés (`docker compose up -d --build`) et
+Les tests d’intégration nécessitent les containers démarrés (`docker compose up -d`) et
 utilisent `ADMIN_EMAIL` / `ADMIN_PASSWORD` définis dans `.env`. Ils nettoient leurs propres
 données de test.
 
 ## Développement local (hot-reload)
 L'override `docker-compose.dev.yml` n'expose que PostgreSQL sur `127.0.0.1:5432` : l'application
-tourne via `npm run dev` avec rechargement à chaud, sans reconstruire l'image. Le build complet
-`docker compose up -d --build` reste la référence pour les validations de jalon.
+tourne via `npm run dev` avec rechargement à chaud, sans reconstruire l'image. Le déploiement
+`docker compose up -d` (image publiée) reste la référence pour les validations de jalon.
 
 ```bash
 npm ci
@@ -182,7 +184,8 @@ Ouvrir http://localhost:3000 ; les changements de code sont appliqués immédiat
 
 ## Installation sur le réseau sans Internet
 ```bash
-docker save gestion-projets:0.1.0 postgres:16-alpine -o images.tar
+docker pull ghcr.io/kaenoo/gestion-projets:latest
+docker save ghcr.io/kaenoo/gestion-projets:latest postgres:16-alpine -o images.tar
 # copier images.tar, docker-compose.yml et .env sur le serveur
 docker load -i images.tar
 docker compose up -d --no-build
@@ -210,9 +213,9 @@ Comment, Attachment et Activity étaient déjà présents dans le schéma initia
 
 ### Transfert sur serveur sans Internet
 ```bash
-# Sur la machine de build connectée :
-docker compose build
-docker save gestion-projets:0.1.0 postgres:16-alpine -o gestion-projets-images.tar
+# Sur une machine connectée :
+docker pull ghcr.io/kaenoo/gestion-projets:latest
+docker save ghcr.io/kaenoo/gestion-projets:latest postgres:16-alpine -o gestion-projets-images.tar
 sha256sum gestion-projets-images.tar > gestion-projets-images.tar.sha256
 
 # Copier gestion-projets-images.tar, docker-compose.yml et .env sur le serveur interne, puis :

@@ -1,7 +1,6 @@
 services:
   app:
-    build: .
-    image: gestion-projets:0.1.0
+    image: ghcr.io/kaenoo/gestion-projets:latest
     restart: unless-stopped
     ports: ["3000:3000"]
     env_file: .env
