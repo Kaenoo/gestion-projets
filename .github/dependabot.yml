@@ -11,6 +11,12 @@ updates:
     labels:
       - "dependencies"
       - "security"
+    ignore:
+      # Prisma 7 nécessite une migration dédiée (prisma.config.ts + @prisma/adapter-pg)
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 

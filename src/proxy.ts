@@ -17,13 +17,13 @@ const CSP_DIRECTIVES = [
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
- * Défense en profondeur uniquement :
+ * Défense en profondeur uniquement (convention Next.js 16 `proxy.ts`) :
  * - Pose les en-têtes de sécurité HTTP (dont HSTS si COOKIE_SECURE=true)
  * - Bloque les requêtes mutantes cross-origin sur /api/**
  * IMPORTANT (Zero-trust) : l'authentification et le RBAC restent systématiquement
  * vérifiés côté serveur dans chaque Route Handler et Server Component.
  */
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith("/api/") && MUTATING_METHODS.has(req.method)) {
     if (!sameOrigin(req)) {
       return NextResponse.json({ error: "Origine refusée" }, { status: 403 });
