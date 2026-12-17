@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AtSign, Bell, Check, CheckCheck, Clock, MessageSquare, Repeat, UserPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
 type Filter = "all" | "unread" | "mentions" | "assigned";
 
@@ -42,13 +43,14 @@ export function InboxButton() {
     refetchInterval: 60_000,
   });
 
-  useEffect(() => {
-    const es = new EventSource("/api/me/notifications/events");
-    es.onmessage = () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
-    };
-    return () => es.close();
-  }, [qc]);
+  useRealtimeSync({
+    url: "/api/me/events",
+    onSync: (events, reason) => {
+      if (reason !== "event" || events.some((e) => e.type === "notification.updated")) {
+        void qc.invalidateQueries({ queryKey: ["inbox"] });
+      }
+    },
+  });
 
   const unread = data?.unreadCount ?? 0;
 

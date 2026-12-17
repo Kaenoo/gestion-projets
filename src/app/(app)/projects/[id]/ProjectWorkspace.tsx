@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Copy, Download, GanttChartSquare, KanbanSquare, LayoutDashboard, List, Loader2, Settings, X } from "lucide-react";
+import { Archive, Copy, Download, GanttChartSquare, KanbanSquare, LayoutDashboard, List, Loader2, Settings, WifiOff, X } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import OverviewView from "./OverviewView";
 import Board from "./Board";
 import ListView from "./ListView";
@@ -35,12 +37,27 @@ export default function ProjectWorkspace({
   initialView: View; initialTaskId: string | null;
 }) {
   const qc = useQueryClient();
+  const router = useRouter();
   const toast = useToast();
   const [view, setView] = useState<View>(initialView);
   const [taskId, setTaskId] = useState<string | null>(initialTaskId);
   const [archiveTick, setArchiveTick] = useState(0);
   const [tplOpen, setTplOpen] = useState(false);
   const [targetStatusId, setTargetStatusId] = useState<string>("");
+
+  const { status: realtimeStatus } = useRealtimeSync({
+    url: `/api/projects/${id}/events`,
+    onEvent: (ev) => {
+      if (ev.type === "project.deleted") {
+        toast.info("Ce projet a été supprimé.");
+        router.push("/");
+      }
+    },
+    onSync: () => {
+      void qc.invalidateQueries({ queryKey: ["task-templates", id] });
+      void qc.invalidateQueries({ queryKey: ["board", id] });
+    },
+  });
 
   useEffect(() => {
     try {
@@ -159,6 +176,16 @@ export default function ProjectWorkspace({
         </div>
 
         <div className="flex items-center gap-2">
+          {realtimeStatus === "reconnecting" && (
+            <span
+              role="status"
+              aria-live="polite"
+              title="Connexion temps réel interrompue, reconnexion automatique en cours"
+              className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+            >
+              <WifiOff size={12} /> Reconnexion…
+            </span>
+          )}
           <span className="rounded bg-zinc-100 px-2 py-1 text-[11px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
             {readOnly ? "Lecture seule" : "Édition"}
           </span>

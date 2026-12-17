@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { computeMilestoneProgress, computeOverviewStats } from "@/lib/project-overview";
+import { projectCollaboratorIds } from "@/lib/project-users";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -238,9 +239,18 @@ export async function GET(req: Request, ctx: Ctx) {
       })()
     : null;
 
-  // Tables de résolution pour le formateur d'activité français
-  const allUsers = await db.user.findMany({ select: { id: true, name: true } });
-  const userNames = Object.fromEntries(allUsers.map((u) => [u.id, u.name]));
+  // Tables de résolution limitées aux collaborateurs du projet et aux acteurs référencés dans l'activité
+  const collabIds = await projectCollaboratorIds(id);
+  const referencedIds = new Set<string>(collabIds);
+  for (const a of activities) {
+    referencedIds.add(a.actorId);
+    if (typeof a.oldValue === "string") referencedIds.add(a.oldValue);
+    if (typeof a.newValue === "string") referencedIds.add(a.newValue);
+  }
+  const relevantUsers = referencedIds.size
+    ? await db.user.findMany({ where: { id: { in: [...referencedIds] } }, select: { id: true, name: true } })
+    : [];
+  const userNames = Object.fromEntries(relevantUsers.map((u) => [u.id, u.name]));
   const statusNames = Object.fromEntries(project.statuses.map((s) => [s.id, s.name]));
   const milestoneNames = Object.fromEntries(milestonesRaw.map((m) => [m.id, m.title]));
 

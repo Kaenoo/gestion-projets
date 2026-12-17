@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -37,7 +37,7 @@ export async function POST(req: Request, ctx: Ctx) {
       data: { projectId: id, name: body.data.name, color: body.data.color },
       select: { id: true, name: true, color: true },
     });
-    bus.emit(id);
+    emitProjectEvent(id, { type: "tag.updated", actorId: g.user.id, actorName: g.user.name });
     return Response.json({ ok: true, tag });
   } catch (e) {
     if (isUniqueViolation(e)) return jsonError(409, "Étiquette déjà existante");

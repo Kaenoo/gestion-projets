@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { activityJson } from "@/lib/task-fields";
 
 type Ctx = { params: Promise<{ taskId: string; itemId: string }> };
@@ -32,7 +32,12 @@ export async function PATCH(req: Request, ctx: Ctx) {
       newValue: activityJson(body.data.done ?? body.data.label ?? null),
     },
   });
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "checklist.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true });
 }
 
@@ -46,6 +51,11 @@ export async function DELETE(req: Request, ctx: Ctx) {
   await db.activity.create({
     data: { projectId: g.projectId, taskId, actorId: g.user.id, field: "checklist", oldValue: activityJson(item.label), newValue: activityJson(null) },
   });
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "checklist.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true });
 }

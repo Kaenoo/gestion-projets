@@ -5,6 +5,7 @@ import { withGuard, jsonError } from "@/lib/api-guard";
 import { getAuthProvider } from "@/lib/auth-provider";
 import { assertNotLastActiveAdmin } from "@/lib/admin-guards";
 import { maxProjectRole, resolveProjectRole } from "@/lib/rbac";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -195,6 +196,30 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const provider = await getAuthProvider();
     await provider.destroyUserSessions(id);
   }
+  const ip = extractRequestIp(req);
+  if (body.data.disabled !== undefined) {
+    auditLog({
+      event: body.data.disabled ? "user.disabled" : "user.enabled",
+      outcome: "success",
+      actorId: g.user.id,
+      actorEmail: g.user.email,
+      ip,
+      targetType: "user",
+      targetId: id,
+    });
+  }
+  if (body.data.role !== undefined) {
+    auditLog({
+      event: "user.role_changed",
+      outcome: "success",
+      actorId: g.user.id,
+      actorEmail: g.user.email,
+      ip,
+      targetType: "user",
+      targetId: id,
+      meta: { role: body.data.role },
+    });
+  }
   return Response.json({ ok: true });
 }
 
@@ -211,5 +236,14 @@ export async function POST(req: Request, ctx: Ctx) {
   const provider = await getAuthProvider();
   await provider.setPassword(id, body.data.newPassword);
   await provider.destroyUserSessions(id);
+  auditLog({
+    event: "auth.password.reset",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "user",
+    targetId: id,
+  });
   return Response.json({ ok: true });
 }

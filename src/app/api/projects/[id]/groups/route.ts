@@ -2,6 +2,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { countActiveProjectManagers } from "@/lib/rbac";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
+import { emitConnectedUsers, emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -54,6 +56,18 @@ export async function POST(req: Request, ctx: Ctx) {
     create: { projectId, groupId: group.id, role: body.data.role },
     update: { role: body.data.role },
   });
+  auditLog({
+    event: "project.group_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "project",
+    targetId: projectId,
+    meta: { action: "upsert", groupId: group.id, role: body.data.role },
+  });
+  emitProjectEvent(projectId, { type: "project.members_updated", actorId: g.user.id, actorName: g.user.name });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -76,5 +90,17 @@ export async function DELETE(req: Request, ctx: Ctx) {
   }
 
   await db.projectGroupMember.deleteMany({ where: { projectId, groupId } });
+  auditLog({
+    event: "project.group_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "project",
+    targetId: projectId,
+    meta: { action: "remove", groupId },
+  });
+  emitProjectEvent(projectId, { type: "project.members_updated", actorId: g.user.id, actorName: g.user.name });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

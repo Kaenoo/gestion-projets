@@ -2,7 +2,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { MAX_DURATION_MINUTES } from "@/lib/duration";
 import { normalizeMarkdown } from "@/lib/markdown";
 import { normalizeTemplateTitle, saveTaskAsTemplate } from "@/lib/templates";
@@ -119,7 +119,7 @@ export async function POST(req: Request, ctx: Ctx) {
         }),
       );
       const template = await db.task.findUnique({ where: { id: saved.id }, select: TEMPLATE_SELECT });
-      bus.emit(id);
+      emitProjectEvent(id, { type: "template.updated", actorId: g.user.id, actorName: g.user.name });
       return Response.json({ ok: true, updated: Boolean(body.data.overwriteTemplateId), template });
     } catch (e) {
       if (e instanceof Error && e.message === "TASK_NOT_FOUND") return jsonError(404, "Tâche source introuvable");
@@ -250,6 +250,6 @@ export async function POST(req: Request, ctx: Ctx) {
   });
 
   const template = await db.task.findUnique({ where: { id: savedId }, select: TEMPLATE_SELECT });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "template.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, updated: Boolean(body.data.overwriteTemplateId), template });
 }

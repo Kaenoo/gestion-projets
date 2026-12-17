@@ -54,5 +54,6 @@ export function csvResponseHeaders(filename: string): Record<string, string> {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="${safe}"`,
     "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
   };
 }

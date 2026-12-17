@@ -1,9 +1,20 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { isProductionRuntime, validateEncryptionKeyValue } from "./env";
 
 const PREFIX = "v1";
 
 function deriveKey(secret?: string): Buffer {
-  const material = secret || process.env.APP_ENCRYPTION_KEY || process.env.POSTGRES_PASSWORD || "gestion-projets-local-secret";
+  if (secret) {
+    return createHash("sha256").update(`gestion-projets:smtp:${secret}`).digest();
+  }
+  if (isProductionRuntime()) {
+    const check = validateEncryptionKeyValue(process.env.APP_ENCRYPTION_KEY);
+    if (!check.ok) {
+      throw new Error(`Clé de chiffrement invalide en production : ${check.reason}`);
+    }
+    return createHash("sha256").update(`gestion-projets:smtp:${process.env.APP_ENCRYPTION_KEY!.trim()}`).digest();
+  }
+  const material = process.env.APP_ENCRYPTION_KEY || process.env.POSTGRES_PASSWORD || "gestion-projets-dev-only-key";
   return createHash("sha256").update(`gestion-projets:smtp:${material}`).digest();
 }
 

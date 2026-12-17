@@ -5,6 +5,7 @@ import { extractFieldValue } from "@/lib/custom-fields";
 import { formatDuration } from "@/lib/duration";
 import { priorityLabel } from "@/lib/labels";
 import { byRank } from "@/lib/rank";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -125,6 +126,16 @@ export async function GET(req: Request, ctx: Ctx) {
   });
 
   const csv = buildCsv(headers, rows);
+  auditLog({
+    event: "export.csv",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "project",
+    targetId: id,
+    meta: { kind: "tasks", rowCount: rows.length, includeArchived },
+  });
   return new Response(csv, {
     status: 200,
     headers: csvResponseHeaders(`taches-${project.name}.csv`),

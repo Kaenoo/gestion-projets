@@ -61,7 +61,10 @@ let u3Id = "";
 let expInvId = "";
 
 try {
-  const admin = await login("admin@example.com", "ChangeMe123!");
+  const admin = await login(
+    process.env.ADMIN_EMAIL || "admin@example.com",
+    process.env.ADMIN_PASSWORD || "ChangeMe123!",
+  );
   assert(Boolean(admin), "connexion administrateur");
 
   // Créer 3 utilisateurs actifs.
@@ -170,7 +173,8 @@ try {
   // ajoutons u2 en MANAGER sur l'espace puis testons la protection du dernier manager sur un espace dédié.
   const spaceManagersTest = await api("/api/spaces", "POST", admin, { name: `Espace Guard ${stamp}` });
   const guardSpaceId = spaceManagersTest.json.id;
-  const adminId = sql(`SELECT id FROM "User" WHERE email='admin@example.com';`);
+  const adminEmail = process.env.ADMIN_EMAIL || "admin@example.com";
+  const adminId = sql(`SELECT id FROM "User" WHERE email='${adminEmail}';`);
   r = await api(`/api/spaces/${guardSpaceId}/members?userId=${adminId}`, "DELETE", admin);
   assert(r.status === 409, "impossible de retirer le dernier Chef de projet actif d'un espace");
   r = await api(`/api/spaces/${guardSpaceId}`, "DELETE", admin);

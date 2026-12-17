@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent, emitUserEvent } from "@/lib/events";
 import { isProjectCollaborator } from "@/lib/project-users";
 import { notifyUsers } from "@/lib/notifications";
 
@@ -37,7 +37,19 @@ export async function PUT(req: Request, ctx: Ctx) {
       await tx.activity.create({ data: { projectId: g.projectId, taskId, actorId: g.user.id, field: "assignation", oldValue: userId } });
     }
   });
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "task.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
+  emitUserEvent([...added, ...removed], {
+    type: "my_tasks.updated",
+    projectId: g.projectId,
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   if (added.length) {
     const meta = await db.task.findUnique({
       where: { id: taskId },

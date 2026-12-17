@@ -2,11 +2,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { hash, verify } from "@node-rs/argon2";
 import { db } from "../db";
-import { SESSION_COOKIE } from "../auth-constants";
+import { SESSION_ABSOLUTE_DAYS, SESSION_COOKIE, SESSION_IDLE_DAYS } from "../auth-constants";
 import type { AuthProvider } from "../auth-provider";
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
-const SESSION_DAYS = 7;
+const IDLE_MS = SESSION_IDLE_DAYS * 864e5;
+const ABSOLUTE_MS = SESSION_ABSOLUTE_DAYS * 864e5;
+const SLIDING_REFRESH_THRESHOLD_MS = IDLE_MS / 2;
 
 function cookieOptions(expires: Date) {
   return {
@@ -36,22 +38,51 @@ export const localAuthProvider: AuthProvider = {
   },
 
   async createSession(userId) {
+    const jar = await cookies();
+    // Rotation de session au login : révoque toute session précédente portée par le cookie.
+    const previousToken = jar.get(SESSION_COOKIE)?.value;
+    if (previousToken) {
+      await db.session.deleteMany({ where: { id: sha(previousToken) } }).catch(() => {});
+    }
+
     const token = randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5);
-    await db.session.create({ data: { id: sha(token), userId, expiresAt } });
-    (await cookies()).set(SESSION_COOKIE, token, cookieOptions(expiresAt));
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + IDLE_MS);
+    await db.session.create({ data: { id: sha(token), userId, createdAt: now, expiresAt } });
+    jar.set(SESSION_COOKIE, token, cookieOptions(expiresAt));
     return { token, expiresAt };
   },
 
   async currentUserId() {
-    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    const jar = await cookies();
+    const token = jar.get(SESSION_COOKIE)?.value;
     if (!token) return null;
     const session = await db.session.findUnique({ where: { id: sha(token) }, include: { user: true } });
     if (!session) return null;
-    if (session.expiresAt <= new Date() || session.user.disabled) {
+
+    const now = Date.now();
+    const absoluteExpiry = session.createdAt.getTime() + ABSOLUTE_MS;
+    if (session.expiresAt.getTime() <= now || absoluteExpiry <= now || session.user.disabled) {
       await db.session.deleteMany({ where: { id: session.id } }).catch(() => {});
       return null;
     }
+
+    // Expiration glissante bornée par l'expiration absolue (30 jours).
+    const remaining = session.expiresAt.getTime() - now;
+    if (remaining < SLIDING_REFRESH_THRESHOLD_MS) {
+      const nextExpiresAt = new Date(Math.min(now + IDLE_MS, absoluteExpiry));
+      if (nextExpiresAt.getTime() > session.expiresAt.getTime() + 60_000) {
+        await db.session
+          .update({ where: { id: session.id }, data: { expiresAt: nextExpiresAt } })
+          .catch(() => {});
+        try {
+          jar.set(SESSION_COOKIE, token, cookieOptions(nextExpiresAt));
+        } catch {
+          // Lecture en Server Component : la mise à jour du cookie interviendra sur la prochaine route API.
+        }
+      }
+    }
+
     return session.userId;
   },
 

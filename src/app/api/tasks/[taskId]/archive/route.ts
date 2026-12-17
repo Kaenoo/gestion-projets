@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent, emitUserEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 const Schema = z.object({ archived: z.boolean() });
@@ -15,7 +15,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const body = Schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError(400, "Données invalides");
 
-  const task = await db.task.findUnique({ where: { id: taskId }, select: { archivedAt: true } });
+  const task = await db.task.findUnique({
+    where: { id: taskId },
+    select: { archivedAt: true, ownerId: true, assignees: { select: { userId: true } } },
+  });
   if (!task) return jsonError(404, "Tâche introuvable");
   const archivedAt = body.data.archived ? new Date() : null;
   if (!!task.archivedAt === !!archivedAt) return Response.json({ ok: true });
@@ -30,6 +33,18 @@ export async function PATCH(req: Request, ctx: Ctx) {
       newValue: archivedAt ? archivedAt.toISOString() : "restaurée",
     },
   });
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: archivedAt ? "task.archived" : "task.restored",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
+  emitUserEvent([task.ownerId, ...task.assignees.map((a) => a.userId)], {
+    type: "my_tasks.updated",
+    projectId: g.projectId,
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true });
 }

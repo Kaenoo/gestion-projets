@@ -2,6 +2,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { countActiveSpaceManagers } from "@/lib/rbac";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
+import { emitConnectedUsers } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -40,6 +42,17 @@ export async function POST(req: Request, ctx: Ctx) {
     create: { spaceId, groupId: group.id, role: body.data.role },
     update: { role: body.data.role },
   });
+  auditLog({
+    event: "space.group_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "space",
+    targetId: spaceId,
+    meta: { action: "upsert", groupId: group.id, role: body.data.role },
+  });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -62,5 +75,16 @@ export async function DELETE(req: Request, ctx: Ctx) {
   }
 
   await db.spaceGroupMember.deleteMany({ where: { spaceId, groupId } });
+  auditLog({
+    event: "space.group_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "space",
+    targetId: spaceId,
+    meta: { action: "remove", groupId },
+  });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

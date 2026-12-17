@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -52,6 +52,6 @@ export async function POST(req: Request, ctx: Ctx) {
       position: count,
     },
   });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "field.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, field });
 }

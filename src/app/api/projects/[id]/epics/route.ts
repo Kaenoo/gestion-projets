@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -48,6 +48,6 @@ export async function POST(req: Request, ctx: Ctx) {
     data: { projectId: id, title: body.data.title },
     select: { id: true, title: true },
   });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "epic.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, epic });
 }

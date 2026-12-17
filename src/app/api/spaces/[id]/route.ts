@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
+import { emitConnectedUsers } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -17,6 +18,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (!existing) return jsonError(404, "Espace introuvable");
 
   const space = await db.space.update({ where: { id }, data: { name: body.data.name } });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, space });
 }
 
@@ -35,5 +37,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
   }
 
   await db.space.delete({ where: { id } });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { buildCsv, csvResponseHeaders } from "@/lib/csv";
 import { formatDuration } from "@/lib/duration";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -86,6 +87,16 @@ export async function GET(req: Request, ctx: Ctx) {
 
   const csv = buildCsv(headers, rows);
   const filename = `rapport-temps-${project.name}.csv`;
+  auditLog({
+    event: "export.csv",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "project",
+    targetId: id,
+    meta: { kind: "time_report", rowCount: rows.length },
+  });
 
   return new Response(csv, {
     status: 200,

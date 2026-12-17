@@ -19,7 +19,7 @@ export async function GET(req: Request, ctx: Ctx) {
 
 const CreateSchema = z.object({
   name: z.string().trim().min(1).max(60),
-  query: z.record(z.string(), z.unknown()),
+  query: z.record(z.string(), z.unknown()).refine((v) => JSON.stringify(v).length <= 16_384, "Filtre trop volumineux"),
 });
 
 export async function POST(req: Request, ctx: Ctx) {

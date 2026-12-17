@@ -6,6 +6,7 @@ import {
   AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Crosshair, Diamond, Plus,
 } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { categoryLabel } from "@/lib/settings-labels";
 import { priorityLabel, shortDate } from "@/lib/labels";
 import { isMilestoneOverdue } from "@/lib/project-overview";
@@ -48,6 +49,7 @@ export default function GanttView({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Record<string, { startDate: string | null; dueDate: string | null }>>({});
   const [milestoneDraft, setMilestoneDraft] = useState<Record<string, string>>({});
+  const [isDragging, setIsDragging] = useState(false);
   const [milestoneModal, setMilestoneModal] = useState<{ open: true; item: MilestoneItem | null } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -79,16 +81,6 @@ export default function GanttView({
       return { milestones: Array.isArray(json?.milestones) ? json.milestones : [] };
     },
   });
-
-  useEffect(() => {
-    const es = new EventSource(`/api/projects/${id}/events`);
-    es.onmessage = () => {
-      void qc.invalidateQueries({ queryKey: ["project-tasks", id] });
-      void qc.invalidateQueries({ queryKey: ["milestones", id] });
-      void qc.invalidateQueries({ queryKey: ["board", id] });
-    };
-    return () => es.close();
-  }, [id, qc]);
 
   const patch = useMutation({
     mutationFn: async (v: { taskId: string; startDate: string | null; dueDate: string | null }) => {
@@ -135,6 +127,17 @@ export default function GanttView({
       void qc.invalidateQueries({ queryKey: ["milestones", id] });
       void qc.invalidateQueries({ queryKey: ["project-overview", id] });
       void qc.invalidateQueries({ queryKey: ["board-aux", id] });
+    },
+  });
+
+  // Synchronisation temps réel SSE : mise en file d'attente pendant tout drag/resize actif.
+  useRealtimeSync({
+    url: `/api/projects/${id}/events`,
+    paused: isDragging || patch.isPending || patchMilestone.isPending,
+    onSync: () => {
+      void qc.invalidateQueries({ queryKey: ["project-tasks", id] });
+      void qc.invalidateQueries({ queryKey: ["milestones", id] });
+      void qc.invalidateQueries({ queryKey: ["board", id] });
     },
   });
 
@@ -246,6 +249,7 @@ export default function GanttView({
     const baseStart = new Date(original.startDate ?? original.dueDate ?? Date.now()).getTime();
     const baseEnd = new Date(original.dueDate ?? original.startDate ?? Date.now()).getTime();
     let moved = false;
+    setIsDragging(true);
     const onMove = (ev: PointerEvent) => {
       const days = Math.round((ev.clientX - startX) / pxPerDay);
       if (Math.abs(ev.clientX - startX) > 3) moved = true;
@@ -260,6 +264,8 @@ export default function GanttView({
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setIsDragging(false);
       if (!moved) { onOpenTask(task.id); return; }
       const value = draftRef.current[task.id];
       if (!value || (value.startDate === original.startDate && value.dueDate === original.dueDate)) return;
@@ -267,6 +273,7 @@ export default function GanttView({
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   const beginMilestoneDrag = (e: React.PointerEvent, item: MilestoneItem) => {
@@ -280,6 +287,7 @@ export default function GanttView({
     const originalDue = item.dueDate;
     const baseTime = Math.floor(new Date(originalDue).getTime() / DAY) * DAY;
     let moved = false;
+    setIsDragging(true);
     const onMove = (ev: PointerEvent) => {
       const days = Math.round((ev.clientX - startX) / pxPerDay);
       if (Math.abs(ev.clientX - startX) > 3) moved = true;
@@ -290,6 +298,8 @@ export default function GanttView({
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setIsDragging(false);
       if (!moved) {
         setMilestoneModal({ open: true, item });
         return;
@@ -303,6 +313,7 @@ export default function GanttView({
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   useEffect(() => {

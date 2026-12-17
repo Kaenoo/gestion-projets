@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string; milestoneId: string }> };
 
@@ -86,7 +86,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     return next;
   });
 
-  bus.emit(id);
+  emitProjectEvent(id, { type: "milestone.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({
     ok: true,
     milestone: {
@@ -120,6 +120,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
     });
   });
 
-  bus.emit(id);
+  emitProjectEvent(id, { type: "milestone.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

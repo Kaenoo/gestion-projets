@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
+import { emitConnectedUsers } from "@/lib/events";
 
 const Schema = z.object({ name: z.string().trim().min(1).max(100) });
 
@@ -36,5 +37,6 @@ export async function POST(req: Request) {
     data: { name: body.data.name, members: { create: { userId: g.user.id, role: "MANAGER" } } },
     select: { id: true, name: true },
   });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, id: space.id, space });
 }

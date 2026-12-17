@@ -10,6 +10,57 @@ const PDF = Array.from("%PDF-", (c) => c.charCodeAt(0));
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
+/** Extensions et types actifs strictement interdits (vecteurs XSS / exécution). */
+const FORBIDDEN_EXTENSIONS = new Set([
+  "svg",
+  "svgz",
+  "html",
+  "htm",
+  "xhtml",
+  "xml",
+  "js",
+  "mjs",
+  "cjs",
+  "jsx",
+  "ts",
+  "tsx",
+  "php",
+  "sh",
+  "bash",
+  "exe",
+  "dll",
+  "bat",
+  "cmd",
+  "ps1",
+  "swf",
+]);
+
+const FORBIDDEN_MIMES = new Set([
+  "image/svg+xml",
+  "text/html",
+  "application/xhtml+xml",
+  "text/xml",
+  "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+]);
+
+/** Seules les images matricielles vérifiées peuvent être affichées en inline. */
+export const SAFE_INLINE_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
+const IMAGE_ALLOWED_EXTENSIONS: Record<ImageKind, Set<string>> = {
+  png: new Set(["png"]),
+  jpg: new Set(["jpg", "jpeg"]),
+  webp: new Set(["webp"]),
+  gif: new Set(["gif"]),
+};
+
 function startsWith(bytes: Uint8Array, prefix: number[], offset = 0): boolean {
   if (bytes.length < offset + prefix.length) return false;
   return prefix.every((b, i) => bytes[offset + i] === b);
@@ -37,11 +88,16 @@ export function isDeclaredImage(mime: string): boolean {
 
 export function imageExtension(mime: string): ImageKind | null {
   switch (mime) {
-    case "image/png": return "png";
-    case "image/jpeg": return "jpg";
-    case "image/webp": return "webp";
-    case "image/gif": return "gif";
-    default: return null;
+    case "image/png":
+      return "png";
+    case "image/jpeg":
+      return "jpg";
+    case "image/webp":
+      return "webp";
+    case "image/gif":
+      return "gif";
+    default:
+      return null;
   }
 }
 
@@ -65,26 +121,34 @@ export type ValidatedFile = {
 
 /**
  * Valide une pièce jointe : la signature binaire doit correspondre au type déclaré
- * et à l'extension du nom d'origine. Retourne null sinon.
+ * ET à l'extension du nom d'origine. Les fichiers actifs (SVG/HTML/XML/JS) sont toujours refusés.
  */
 export function validateAttachment(file: { name: string; type: string }, bytes: Uint8Array): ValidatedFile | null {
-  const ext = file.name.toLowerCase().split(".").at(-1) ?? "";
-  const imageExt = imageExtension(file.type);
+  const mime = file.type.trim().toLowerCase();
+  const baseName = file.name.trim().toLowerCase();
+  const dotIdx = baseName.lastIndexOf(".");
+  const ext = dotIdx >= 0 ? baseName.slice(dotIdx + 1) : "";
 
+  if (!ext || FORBIDDEN_EXTENSIONS.has(ext) || FORBIDDEN_MIMES.has(mime)) {
+    return null;
+  }
+
+  const imageExt = imageExtension(mime);
   if (imageExt) {
+    if (!IMAGE_ALLOWED_EXTENSIONS[imageExt].has(ext)) return null;
     if (detectImageKind(bytes) !== imageExt) return null;
-    return { category: "image", mime: file.type, ext: imageExt, previewable: true };
+    return { category: "image", mime, ext: imageExt, previewable: true };
   }
 
-  if (file.type === "application/pdf" && ext === "pdf" && startsWith(bytes, PDF)) {
-    return { category: "pdf", mime: file.type, ext: "pdf", previewable: true };
+  if (mime === "application/pdf" && ext === "pdf" && startsWith(bytes, PDF)) {
+    return { category: "pdf", mime, ext: "pdf", previewable: true };
   }
 
-  const office = OFFICE_MIME[file.type];
+  const office = OFFICE_MIME[mime];
   if (office && office.ext === ext) {
     const signature = office.category === "zip-office" ? ZIP : OLE;
     if (!startsWith(bytes, signature)) return null;
-    return { category: office.category, mime: file.type, ext: office.ext, previewable: false };
+    return { category: office.category, mime, ext: office.ext, previewable: false };
   }
   return null;
 }

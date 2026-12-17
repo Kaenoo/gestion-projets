@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
+import { emitConnectedUsers } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -56,6 +58,16 @@ export async function PATCH(req: Request, ctx: Ctx) {
       ...(body.data.description !== undefined ? { description: body.data.description?.trim() || null } : {}),
     },
   });
+  auditLog({
+    event: "group.updated",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "group",
+    targetId: id,
+    meta: { name: group.name },
+  });
   return Response.json({ ok: true, group });
 }
 
@@ -66,5 +78,15 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const existing = await db.group.findUnique({ where: { id }, select: { id: true } });
   if (!existing) return jsonError(404, "Groupe introuvable");
   await db.group.delete({ where: { id } });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
+  auditLog({
+    event: "group.deleted",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "group",
+    targetId: id,
+  });
   return Response.json({ ok: true });
 }

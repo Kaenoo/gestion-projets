@@ -58,7 +58,10 @@ let memberId = "";
 let outsiderId = "";
 
 try {
-  const admin = await login("admin@example.com", "ChangeMe123!");
+  const admin = await login(
+    process.env.ADMIN_EMAIL || "admin@example.com",
+    process.env.ADMIN_PASSWORD || "ChangeMe123!",
+  );
   assert(Boolean(admin), "connexion administrateur");
 
   // Créer 3 utilisateurs : viewer, member, outsider.

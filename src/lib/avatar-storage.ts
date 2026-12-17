@@ -13,6 +13,9 @@ export async function saveAvatar(userId: string, file: File): Promise<{ ok: true
   if (file.size <= 0 || file.size > MAX_BYTES) return { ok: false, reason: "Taille invalide (2 Mo maximum)" };
 
   const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.length <= 0 || bytes.length > MAX_BYTES) {
+    return { ok: false, reason: "Taille invalide (2 Mo maximum)" };
+  }
   const detected = detectImageKind(bytes);
   const declared = imageExtension(file.type);
   if (!detected || !declared || detected !== declared) {
@@ -57,5 +60,6 @@ export function avatarHeaders(mime: string): Record<string, string> {
     "Content-Type": mime,
     "Cache-Control": "private, max-age=3600",
     "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
   };
 }

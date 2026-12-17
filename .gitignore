@@ -13,6 +13,7 @@ prisma/seed-demo.mjs
 next-env.d.ts
 
 # Dumps / sauvegardes / archives
+backups/
 *.dump
 *.dump.sql
 *.sql.gz

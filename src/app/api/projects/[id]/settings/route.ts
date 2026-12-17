@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { isValidAutoArchiveDays } from "@/lib/archive";
 import { normalizeMarkdown } from "@/lib/markdown";
-import { bus } from "@/lib/bus";
+import { emitConnectedUsers, emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -20,9 +20,9 @@ const Schema = z.object({
   autoArchiveDays: z.number().int().refine(isValidAutoArchiveDays).nullable().optional(),
 });
 
-export async function GET(_: Request, ctx: Ctx) {
+export async function GET(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
-  const g = await withGuard(new Request("http://localhost"), { projectId: id, action: "project.settings" });
+  const g = await withGuard(req, { projectId: id, action: "project.settings" });
   if ("error" in g) return g.error;
   const project = await db.project.findUnique({
     where: { id },
@@ -45,6 +45,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
     data.description = normalizeMarkdown(data.description);
   }
   await db.project.update({ where: { id }, data });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "project.updated", actorId: g.user.id, actorName: g.user.name });
+  if (data.name !== undefined || data.visibility !== undefined || data.isTemplate !== undefined) {
+    emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
+  }
   return Response.json({ ok: true });
 }

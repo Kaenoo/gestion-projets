@@ -1,26 +1,93 @@
 services:
   app:
     image: ghcr.io/kaenoo/gestion-projets:latest
+    build: .
     restart: unless-stopped
-    ports: ["3000:3000"]
+    ports:
+      - "3000:3000"
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://app:${POSTGRES_PASSWORD}@db:5432/gestion
-    volumes: ["uploads:/app/uploads"]
+      DATABASE_URL: postgresql://app:${POSTGRES_PASSWORD}@db:5432/gestion?connection_limit=15&pool_timeout=15
+    volumes:
+      - uploads:/app/uploads
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+          cpus: "2.0"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     depends_on:
-      db: { condition: service_healthy }
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    # Aucun port exposé sur l'hôte en production (isolation réseau interne Docker).
+    # L'exposition locale 127.0.0.1:5432 reste strictement confinée à docker-compose.dev.yml.
+    command:
+      - postgres
+      - -c
+      - statement_timeout=15000
+      - -c
+      - lock_timeout=5000
+      - -c
+      - idle_in_transaction_session_timeout=30000
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - max_connections=50
     environment:
       POSTGRES_USER: app
       POSTGRES_DB: gestion
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+          cpus: "2.0"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d gestion"]
       interval: 5s
+      timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
 volumes:
   pgdata:
   uploads:

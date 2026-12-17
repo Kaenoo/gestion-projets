@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
+import { emitUserEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -26,6 +28,18 @@ export async function POST(req: Request, ctx: Ctx) {
     create: { groupId, userId: user.id },
     update: {},
   });
+  auditLog({
+    event: "group.member_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "group",
+    targetId: groupId,
+    meta: { action: "add", userId: user.id },
+  });
+  emitUserEvent(user.id, { type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
+  emitUserEvent(user.id, { type: "my_tasks.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -36,5 +50,17 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const userId = new URL(req.url).searchParams.get("userId");
   if (!userId) return jsonError(400, "userId requis");
   await db.groupMember.deleteMany({ where: { groupId, userId } });
+  auditLog({
+    event: "group.member_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "group",
+    targetId: groupId,
+    meta: { action: "remove", userId },
+  });
+  emitUserEvent(userId, { type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
+  emitUserEvent(userId, { type: "my_tasks.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

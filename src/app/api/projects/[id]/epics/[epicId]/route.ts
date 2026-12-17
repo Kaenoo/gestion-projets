@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string; epicId: string }> };
 
@@ -16,7 +16,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const epic = await db.epic.findFirst({ where: { id: epicId, projectId: id }, select: { id: true } });
   if (!epic) return jsonError(404, "Epic introuvable");
   await db.epic.update({ where: { id: epicId }, data: { title: body.data.title } });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "epic.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -28,6 +28,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const epic = await db.epic.findFirst({ where: { id: epicId, projectId: id }, select: { id: true } });
   if (!epic) return jsonError(404, "Epic introuvable");
   await db.epic.delete({ where: { id: epicId } });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "epic.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

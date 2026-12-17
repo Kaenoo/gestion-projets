@@ -25,6 +25,7 @@ import {
   Tag as TagIcon, Trash2, X,
 } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { isTerminal, nextCompletedAt } from "@/lib/archive";
 import { placeAmongNeighbors, planColumnReorder } from "@/lib/board-drop";
 import { byRank, rankForNeighbors } from "@/lib/rank";
@@ -284,13 +285,16 @@ export default function Board({
     }
   }, [archiveTick]);
 
-  useEffect(() => {
-    const es = new EventSource(`${url}/events`);
-    es.onmessage = () => refresh();
-    return () => es.close();
-    // La clé de requête est stable pour un projet donné.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, qc]);
+  // Synchronisation temps réel SSE : mise en file d'attente pendant tout drag-and-drop actif.
+  useRealtimeSync({
+    url: `${url}/events`,
+    paused: dragId !== null || move.isPending,
+    onSync: () => {
+      refresh();
+      void qc.invalidateQueries({ queryKey: ["project-tasks", id] });
+      void qc.invalidateQueries({ queryKey: ["task-templates", id] });
+    },
+  });
 
   const filteredTasks = useMemo(() => {
     let list = data?.tasks ?? [];

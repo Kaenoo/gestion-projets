@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { computeMilestoneProgress } from "@/lib/project-overview";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -114,7 +114,7 @@ export async function POST(req: Request, ctx: Ctx) {
     return created;
   });
 
-  bus.emit(id);
+  emitProjectEvent(id, { type: "milestone.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({
     ok: true,
     milestone: {

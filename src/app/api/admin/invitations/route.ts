@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { getInvitationStatus } from "@/lib/rbac";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -50,6 +51,16 @@ export async function POST(req: Request) {
       createdById: g.user.id,
     },
     select: { id: true, email: true, role: true, expiresAt: true, usedAt: true },
+  });
+  auditLog({
+    event: "user.invited",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "invitation",
+    targetId: invitation.id,
+    meta: { targetEmail: email, role: body.data.role, expiresInDays: body.data.expiresInDays },
   });
   return Response.json({
     ok: true,

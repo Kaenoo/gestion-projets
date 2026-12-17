@@ -8,6 +8,7 @@ import {
   ArrowDown, ArrowUp, Bookmark, Calendar, Check, Clock, Diamond, Loader2, Plus, Search, SlidersHorizontal, UserPlus, X,
 } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { extractFieldValue } from "@/lib/custom-fields";
 import { formatDuration, timeProgress } from "@/lib/duration";
 import { shortDate } from "@/lib/labels";
@@ -224,6 +225,17 @@ export default function ListView({
         epics: Array.isArray(e.epics) ? e.epics : [],
         milestones: Array.isArray(ms.milestones) ? ms.milestones : [],
       };
+    },
+  });
+
+  // Synchronisation temps réel SSE : conserve filtres, tri et popovers ouverts.
+  useRealtimeSync({
+    url: `/api/projects/${projectId}/events`,
+    onSync: () => {
+      void qc.invalidateQueries({ queryKey: ["project-tasks", projectId] });
+      void qc.invalidateQueries({ queryKey: ["board", projectId] });
+      void qc.invalidateQueries({ queryKey: ["board-aux", projectId] });
+      void qc.invalidateQueries({ queryKey: ["milestones", projectId] });
     },
   });
 

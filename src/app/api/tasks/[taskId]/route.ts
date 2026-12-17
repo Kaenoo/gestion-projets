@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent, emitUserEvent } from "@/lib/events";
 import { diffTaskChanges } from "@/lib/task-fields";
 import { recordTaskActivity } from "@/lib/activity";
 import { normalizeMarkdown } from "@/lib/markdown";
@@ -34,9 +34,9 @@ const PatchSchema = z.object({
   assigneeIds: z.array(z.string().min(1)).max(50).optional(),
 }).refine((v) => Object.keys(v).length > 0, "Aucun champ fourni");
 
-export async function GET(_: Request, ctx: Ctx) {
+export async function GET(req: Request, ctx: Ctx) {
   const { taskId } = await ctx.params;
-  const g = await withTaskGuard(new Request("http://localhost"), taskId);
+  const g = await withTaskGuard(req, taskId);
   if ("error" in g) return g.error;
   const [task, canDelete] = await Promise.all([
     loadTaskDetail(taskId),
@@ -66,6 +66,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
   const body = PatchSchema.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError(400, "Données invalides");
+
+  if (body.data.isTemplate !== undefined && !(await userCan(g.user, g.projectId, "project.settings"))) {
+    return jsonError(403, "Accès refusé");
+  }
 
   const task = await db.task.findUnique({
     where: { id: taskId },
@@ -153,16 +157,19 @@ export async function PATCH(req: Request, ctx: Ctx) {
         select: { id: true, category: true },
       });
       const categories = new Map(statuses.map((s) => [s.id, s.category]));
+      if (!categories.has(patch.statusId)) {
+        return jsonError(400, "Statut invalide");
+      }
       data.completedAt = nextCompletedAt(
         task.statusId, patch.statusId, categories, task.completedAt, new Date(),
       );
       // Un changement de statut hors du board est un dépôt en tête (mode stack).
       if (stackPlacement(task.statusId, patch.statusId, categories.get(patch.statusId) ?? "", false)) {
         const column = (await db.task.findMany({
-          where: { statusId: patch.statusId },
+          where: { statusId: patch.statusId, projectId: g.projectId, isTemplate: false },
           select: { id: true, rank: true },
         })).sort(byRank);
-        data.rank = rankForNeighbors(column, null, column[0]?.rank ?? null);
+        data.rank = rankForNeighbors(column, null, column[0]?.id ?? null);
       }
     }
   }
@@ -217,7 +224,25 @@ export async function PATCH(req: Request, ctx: Ctx) {
     if (e instanceof Error && e.message === "INVALID_PARENT") return jsonError(400, "Tâche parente invalide");
     throw e;
   }
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "task.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
+  const affectedUsers = new Set<string>([
+    task.ownerId,
+    ...task.assignees.map((a) => a.userId),
+    ...(patch.ownerId ? [patch.ownerId] : []),
+    ...(assigneeIds ?? []),
+  ]);
+  emitUserEvent(affectedUsers, {
+    type: "my_tasks.updated",
+    projectId: g.projectId,
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
 
   // Notifications asynchrones : changement de statut et nouvelles assignations.
   if (patch.statusId && patch.statusId !== task.statusId) {
@@ -258,9 +283,27 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const g = await withTaskGuard(req, taskId, { write: true, action: "task.delete" });
   if ("error" in g) return g.error;
 
+  const meta = await db.task.findUnique({
+    where: { id: taskId },
+    select: { ownerId: true, assignees: { select: { userId: true } } },
+  });
   const keys = await attachmentKeysForTasks(db, [taskId]);
   await db.task.delete({ where: { id: taskId } });
   await removeAttachmentFiles(keys);
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "task.deleted",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
+  if (meta) {
+    emitUserEvent([meta.ownerId, ...meta.assignees.map((a) => a.userId)], {
+      type: "my_tasks.updated",
+      projectId: g.projectId,
+      taskId,
+      actorId: g.user.id,
+      actorName: g.user.name,
+    });
+  }
   return Response.json({ ok: true });
 }

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { safeCsvFilename } from "@/lib/csv";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 import { byRank } from "@/lib/rank";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -107,12 +108,23 @@ export async function GET(req: Request, ctx: Ctx) {
   };
 
   const baseName = safeCsvFilename(`projet-${project.name}`).replace(/\.csv$/, ".json");
+  auditLog({
+    event: "export.json",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "project",
+    targetId: id,
+    meta: { taskCount: tasks.length },
+  });
   return new Response(JSON.stringify(payload, null, 2), {
     status: 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="${baseName}"`,
       "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

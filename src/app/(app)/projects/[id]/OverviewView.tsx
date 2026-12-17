@@ -24,6 +24,7 @@ import RichTextEditor from "@/components/tasks/RichTextEditor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { formatActivity } from "@/lib/activity-format";
 import { formatDuration, timeProgress } from "@/lib/duration";
 import { sameMarkdown } from "@/lib/markdown";
@@ -121,6 +122,9 @@ export default function OverviewView({
   const [description, setDescription] = useState("");
   const [savedDescription, setSavedDescription] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [descFocused, setDescFocused] = useState(false);
+  const [remoteDescConflict, setRemoteDescConflict] = useState<string | null>(null);
+  const lastRemoteActorRef = useRef<string | null>(null);
   const descTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initializedRef = useRef(false);
 
@@ -133,14 +137,17 @@ export default function OverviewView({
     },
   });
 
-  useEffect(() => {
-    const es = new EventSource(`/api/projects/${id}/events`);
-    es.onmessage = () => {
+  useRealtimeSync({
+    url: `/api/projects/${id}/events`,
+    onEvent: (ev) => {
+      if (ev.type === "project.updated" && ev.actorName) {
+        lastRemoteActorRef.current = ev.actorName;
+      }
+    },
+    onSync: () => {
       void qc.invalidateQueries({ queryKey });
-    };
-    return () => es.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, qc]);
+    },
+  });
 
   useEffect(() => {
     const incoming = data?.project.description ?? "";
@@ -150,15 +157,21 @@ export default function OverviewView({
       setDescription(incoming);
       setSavedDescription(incoming);
       setSaveState("saved");
+      setRemoteDescConflict(null);
       return;
     }
     if (sameMarkdown(incoming, savedDescription)) return;
-    if (!sameMarkdown(description, savedDescription) || saveState !== "saved") return;
+    const isEditing = descFocused || !sameMarkdown(description, savedDescription) || saveState !== "saved";
+    if (isEditing) {
+      setRemoteDescConflict(lastRemoteActorRef.current || "un collaborateur");
+      return;
+    }
     setDescription(incoming);
     setSavedDescription(incoming);
     setSaveState("saved");
+    setRemoteDescConflict(null);
     if (descTimer.current) clearTimeout(descTimer.current);
-  }, [data, description, savedDescription, saveState]);
+  }, [data, description, savedDescription, saveState, descFocused]);
 
   useEffect(
     () => () => {
@@ -273,6 +286,28 @@ export default function OverviewView({
                 </button>
               )}
             </div>
+            {remoteDescConflict && canManage && (
+              <div
+                role="status"
+                className="mb-3 flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <span>La description a été modifiée par {remoteDescConflict}.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const latest = data?.project.description ?? "";
+                    if (descTimer.current) clearTimeout(descTimer.current);
+                    setDescription(latest);
+                    setSavedDescription(latest);
+                    setSaveState("saved");
+                    setRemoteDescConflict(null);
+                  }}
+                  className="font-medium underline hover:no-underline"
+                >
+                  Recharger
+                </button>
+              </div>
+            )}
             {!canManage && !project.description.trim() ? (
               <p className="text-xs italic text-zinc-400 dark:text-zinc-500">
                 Aucune description renseignée pour ce projet.
@@ -282,6 +317,8 @@ export default function OverviewView({
                 value={description}
                 editable={canManage}
                 placeholder="Documentez les objectifs, le périmètre et les liens internes du projet…"
+                onFocus={() => setDescFocused(true)}
+                onBlur={() => setDescFocused(false)}
                 onChange={(markdown) => {
                   if (!canManage) return;
                   setDescription(markdown);

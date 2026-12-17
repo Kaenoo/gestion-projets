@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { encryptSecret } from "@/lib/crypto";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 export async function GET(req: Request) {
   const g = await withGuard(req, { admin: true });
@@ -38,7 +39,13 @@ const Schema = z.object({
   username: z.string().trim().max(255).optional().default(""),
   password: z.string().max(500).optional(),
   clearPassword: z.boolean().optional(),
-  fromEmail: z.string().trim().max(255).optional().default(""),
+  fromEmail: z
+    .string()
+    .trim()
+    .max(255)
+    .refine((v) => v === "" || (!/[\r\n]/.test(v) && z.string().email().safeParse(v).success), "Adresse expéditeur invalide")
+    .optional()
+    .default(""),
 });
 
 export async function PUT(req: Request) {
@@ -82,6 +89,20 @@ export async function PUT(req: Request) {
       username: body.data.username || null,
       passwordEnc,
       fromEmail: body.data.fromEmail,
+    },
+  });
+  auditLog({
+    event: "smtp.config_updated",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    meta: {
+      enabled: body.data.enabled,
+      host: body.data.host,
+      port: body.data.port,
+      encryption: body.data.encryption,
+      passwordChanged: Boolean(body.data.password || body.data.clearPassword),
     },
   });
   return Response.json({ ok: true });

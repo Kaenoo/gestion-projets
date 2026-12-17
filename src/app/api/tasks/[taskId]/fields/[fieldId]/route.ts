@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { projectCollaboratorIds } from "@/lib/project-users";
 import { extractFieldValue, validateCustomFieldValue } from "@/lib/custom-fields";
 import { recordTaskActivity } from "@/lib/activity";
@@ -53,6 +53,11 @@ export async function PUT(req: Request, ctx: Ctx) {
     }
   });
 
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "task.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true });
 }

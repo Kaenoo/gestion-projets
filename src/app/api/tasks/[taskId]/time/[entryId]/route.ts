@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
 import { userCan } from "@/lib/permissions";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { formatDuration } from "@/lib/duration";
 
 type Ctx = { params: Promise<{ taskId: string; entryId: string }> };
@@ -33,6 +33,11 @@ export async function DELETE(req: Request, ctx: Ctx) {
     });
   });
 
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "time.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true });
 }

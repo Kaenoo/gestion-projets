@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import TaskPanel from "@/app/(app)/projects/[id]/TaskPanel";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import type { ShellProject } from "@/lib/shell-data";
 import { isOverdue, PRIORITY_COLORS, priorityLabel, shortDate } from "@/lib/labels";
 import { groupMonEspaceTasks, type MonEspaceGroupBy } from "@/lib/mon-espace";
@@ -26,9 +27,9 @@ type Tab = "assigned" | "owner" | "all";
 type GroupBy = MonEspaceGroupBy;
 
 export function MonEspace({
-  projects,
-  spaces,
-  templates,
+  projects: initialProjects,
+  spaces: initialSpaces,
+  templates: initialTemplates,
   canCreateProject,
 }: {
   projects: ShellProject[];
@@ -36,12 +37,50 @@ export function MonEspace({
   templates: { id: string; name: string; spaceName: string }[];
   canCreateProject: boolean;
 }) {
+  const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>("all");
   const [groupBy, setGroupBy] = useState<GroupBy>("echeance");
   // Masquer les terminées activé par défaut pour une lecture immédiate.
   const [hideDone, setHideDone] = useState(true);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  const { data: shellLive } = useQuery({
+    queryKey: ["me-shell"],
+    initialData: { projects: initialProjects, allSpaces: initialSpaces },
+    staleTime: 60_000,
+    queryFn: async () => {
+      const r = await fetch("/api/me/shell", { cache: "no-store" });
+      if (!r.ok) return { projects: initialProjects, allSpaces: initialSpaces };
+      const json = (await r.json()) as { projects?: ShellProject[]; allSpaces?: { id: string; name: string }[] };
+      return {
+        projects: Array.isArray(json.projects) ? json.projects : initialProjects,
+        allSpaces: Array.isArray(json.allSpaces) ? json.allSpaces : initialSpaces,
+      };
+    },
+  });
+
+  const projects = shellLive?.projects ?? initialProjects;
+  const spaces = shellLive?.allSpaces ?? initialSpaces;
+  const templates = useMemo(() => {
+    if (!shellLive) return initialTemplates;
+    return projects
+      .filter((p) => p.isTemplate)
+      .map((p) => ({ id: p.id, name: p.name, spaceName: p.spaceName }));
+  }, [shellLive, projects, initialTemplates]);
+
+  // Synchronisation temps réel SSE : actualise Mon Espace (tâches + projets accessibles) sans recharger.
+  useRealtimeSync({
+    url: "/api/me/events",
+    onSync: (events, reason) => {
+      if (reason !== "event" || events.some((e) => e.type === "my_tasks.updated" || e.type === "sidebar.updated")) {
+        void qc.invalidateQueries({ queryKey: ["me-tasks"] });
+      }
+      if (reason !== "event" || events.some((e) => e.type === "sidebar.updated")) {
+        void qc.invalidateQueries({ queryKey: ["me-shell"] });
+      }
+    },
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["me-tasks"],

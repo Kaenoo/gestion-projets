@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { formatDuration, parseDurationMinutes } from "@/lib/duration";
 
 type Ctx = { params: Promise<{ taskId: string }> };
@@ -56,6 +56,11 @@ export async function POST(req: Request, ctx: Ctx) {
     return created;
   });
 
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "time.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true, entry });
 }

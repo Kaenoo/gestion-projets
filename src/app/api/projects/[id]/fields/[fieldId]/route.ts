@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string; fieldId: string }> };
 
@@ -56,7 +56,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     }
   });
 
-  bus.emit(projectId);
+  emitProjectEvent(projectId, { type: "field.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -69,6 +69,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
   if (!existing) return jsonError(404, "Champ introuvable");
 
   await db.customField.delete({ where: { id: fieldId } });
-  bus.emit(projectId);
+  emitProjectEvent(projectId, { type: "field.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

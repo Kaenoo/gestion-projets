@@ -32,12 +32,16 @@ export default function RichTextEditor({
   value,
   onChange,
   onCommit,
+  onFocus,
+  onBlur,
   editable,
   placeholder = "Décrivez la tâche en Markdown…",
 }: {
   value: string;
   onChange: (markdown: string) => void;
   onCommit?: (markdown: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   editable: boolean;
   placeholder?: string;
 }) {
@@ -50,7 +54,26 @@ export default function RichTextEditor({
     shouldRerenderOnTransaction: true,
     editable,
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        link: {
+          openOnClick: false,
+          autolink: true,
+          HTMLAttributes: {
+            rel: "noopener noreferrer nofollow",
+            target: "_blank",
+          },
+          protocols: ["http", "https", "mailto"],
+          isAllowedUri: (url, ctx) => {
+            try {
+              const parsed = url.includes(":") ? new URL(url) : new URL(`https://${url}`);
+              const protocol = parsed.protocol.replace(":", "").toLowerCase();
+              return ["http", "https", "mailto"].includes(protocol) && ctx.defaultValidate(url);
+            } catch {
+              return false;
+            }
+          },
+        },
+      }),
       TableKit,
       TaskList,
       TaskItem.configure({ nested: true }),
@@ -60,7 +83,11 @@ export default function RichTextEditor({
     content: value || "",
     contentType: "markdown",
     onUpdate: ({ editor: instance }) => onChange(instance.getMarkdown()),
-    onBlur: ({ editor: instance }) => onCommit?.(instance.getMarkdown()),
+    onFocus: () => onFocus?.(),
+    onBlur: ({ editor: instance }) => {
+      onBlur?.();
+      onCommit?.(instance.getMarkdown());
+    },
   });
 
   // Synchronise les changements distants (SSE) sans boucle de mise à jour.

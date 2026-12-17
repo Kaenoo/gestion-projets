@@ -3,6 +3,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/api-guard";
 import { getAuthProvider } from "@/lib/auth-provider";
+import { sameOrigin } from "@/lib/origin";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
+import { RATE_LIMITS, rateLimiter, rateLimitResponse } from "@/lib/rate-limit";
 
 type Ctx = { params: Promise<{ token: string }> };
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -12,20 +15,58 @@ const AcceptSchema = z.object({
   password: z.string().min(8).max(200),
 });
 
-export async function GET(_: Request, ctx: Ctx) {
+export async function GET(req: Request, ctx: Ctx) {
+  const ip = extractRequestIp(req);
+  const limit = rateLimiter.consume(`invitation:ip:${ip}`, RATE_LIMITS.invitation);
+  if (!limit.allowed) {
+    auditLog({
+      event: "auth.rate_limited",
+      outcome: "blocked",
+      ip,
+      meta: { endpoint: "/api/invitation/[token]", method: "GET", retryAfterSec: limit.retryAfterSec },
+    });
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { token } = await ctx.params;
   const invitation = await db.invitation.findUnique({ where: { tokenHash: sha(token) } });
-  if (!invitation || invitation.usedAt || invitation.expiresAt <= new Date()) return jsonError(404, "Lien invalide ou expiré");
+  if (!invitation || invitation.usedAt || invitation.expiresAt <= new Date()) {
+    return jsonError(404, "Lien invalide ou expiré");
+  }
   return Response.json({ email: invitation.email });
 }
 
 export async function POST(req: Request, ctx: Ctx) {
+  const ip = extractRequestIp(req);
+  if (!sameOrigin(req)) {
+    auditLog({
+      event: "security.csrf_blocked",
+      outcome: "blocked",
+      ip,
+      meta: { method: "POST", path: "/api/invitation/[token]" },
+    });
+    return jsonError(403, "Origine refusée");
+  }
+
+  const limit = rateLimiter.consume(`invitation:ip:${ip}`, RATE_LIMITS.invitation);
+  if (!limit.allowed) {
+    auditLog({
+      event: "auth.rate_limited",
+      outcome: "blocked",
+      ip,
+      meta: { endpoint: "/api/invitation/[token]", method: "POST", retryAfterSec: limit.retryAfterSec },
+    });
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { token } = await ctx.params;
   const body = AcceptSchema.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError(400, "Données invalides (8 caractères minimum)");
 
   const invitation = await db.invitation.findUnique({ where: { tokenHash: sha(token) } });
-  if (!invitation || invitation.usedAt || invitation.expiresAt <= new Date()) return jsonError(404, "Lien invalide ou expiré");
+  if (!invitation || invitation.usedAt || invitation.expiresAt <= new Date()) {
+    return jsonError(404, "Lien invalide ou expiré");
+  }
   if (await db.user.findUnique({ where: { email: invitation.email }, select: { id: true } })) {
     return jsonError(409, "Un compte existe déjà avec cette adresse");
   }
@@ -67,5 +108,16 @@ export async function POST(req: Request, ctx: Ctx) {
       update: {},
     });
   }
+
+  auditLog({
+    event: "user.invitation_accepted",
+    outcome: "success",
+    actorId: user.id,
+    actorEmail: invitation.email,
+    ip,
+    targetType: "user",
+    targetId: user.id,
+    meta: { role: invitation.role },
+  });
   return Response.json({ ok: true });
 }

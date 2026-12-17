@@ -2,6 +2,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { countActiveSpaceManagers } from "@/lib/rbac";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
+import { emitUserEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -36,6 +38,18 @@ export async function POST(req: Request, ctx: Ctx) {
     create: { spaceId, userId: user.id, role: body.data.role },
     update: { role: body.data.role },
   });
+  auditLog({
+    event: "space.member_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "space",
+    targetId: spaceId,
+    meta: { action: "upsert", userId: user.id, role: body.data.role },
+  });
+  emitUserEvent(user.id, { type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
+  emitUserEvent(user.id, { type: "my_tasks.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -64,6 +78,17 @@ export async function PATCH(req: Request, ctx: Ctx) {
     where: { spaceId_userId: { spaceId, userId: body.data.userId } },
     data: { role: body.data.role },
   });
+  auditLog({
+    event: "space.member_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "space",
+    targetId: spaceId,
+    meta: { action: "update", userId: body.data.userId, role: body.data.role },
+  });
+  emitUserEvent(body.data.userId, { type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -86,5 +111,17 @@ export async function DELETE(req: Request, ctx: Ctx) {
   }
 
   await db.spaceMember.deleteMany({ where: { spaceId, userId } });
+  auditLog({
+    event: "space.member_changed",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "space",
+    targetId: spaceId,
+    meta: { action: "remove", userId },
+  });
+  emitUserEvent(userId, { type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
+  emitUserEvent(userId, { type: "my_tasks.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

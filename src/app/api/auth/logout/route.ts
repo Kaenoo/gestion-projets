@@ -1,9 +1,29 @@
-import { logout } from "@/lib/auth";
+import { currentUser, logout } from "@/lib/auth";
 import { sameOrigin } from "@/lib/origin";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return Response.json({ error: "Requête refusée" }, { status: 403 });
+  const ip = extractRequestIp(req);
+  if (!sameOrigin(req)) {
+    auditLog({
+      event: "security.csrf_blocked",
+      outcome: "blocked",
+      ip,
+      meta: { path: "/api/auth/logout" },
+    });
+    return Response.json({ error: "Requête refusée" }, { status: 403 });
+  }
+  const user = await currentUser();
   await logout();
+  if (user) {
+    auditLog({
+      event: "auth.logout",
+      outcome: "success",
+      actorId: user.id,
+      actorEmail: user.email,
+      ip,
+    });
+  }
 
   // Redirection relative résolue par le navigateur contre l'hôte réellement
   // utilisé (IP/nom LAN), jamais contre l'adresse de liaison 0.0.0.0 du serveur.

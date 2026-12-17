@@ -4,13 +4,15 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { bus } from "@/lib/bus";
+import { emitConnectedUsers, emitProjectEvent, emitUserEvent } from "@/lib/events";
 import { sameOrigin } from "@/lib/origin";
 import { isProjectCollaborator } from "@/lib/project-users";
 import { byRank, hasDuplicateRanks, rankForNeighbors, rebalanceRanks } from "@/lib/rank";
 import { attachmentKeysForTasks, removeAttachmentFiles } from "@/lib/task-deletion";
 import { archiveCutoff, isTerminal, nextCompletedAt, shouldAutoArchive, stackPlacement } from "@/lib/archive";
 import { notifyUsers } from "@/lib/notifications";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
+import { withGuard } from "@/lib/api-guard";
 
 type Ctx = { params: Promise<{ id: string }> };
 const fail = (status: number, error = "Requête refusée") => Response.json({ error }, { status });
@@ -41,19 +43,28 @@ async function rebalanceColumn(statusId: string) {
 }
 
 export async function DELETE(req: Request, ctx: Ctx) {
-  if (!sameOrigin(req)) return fail(403);
   const { id } = await ctx.params;
-  const user = await currentUser();
-  if (!user) return fail(401);
-  const project = await db.project.findUnique({ where: { id }, select: { id: true } });
+  const g = await withGuard(req, { write: true, projectId: id, action: "project.delete" });
+  if ("error" in g) return g.error;
+  const project = await db.project.findUnique({ where: { id }, select: { id: true, name: true } });
   if (!project) return fail(404, "Projet introuvable");
-  const { userCan } = await import("@/lib/permissions");
-  if (!(await userCan(user, id, "project.delete"))) return fail(403, "Accès refusé");
   const tasks = await db.task.findMany({ where: { projectId: id }, select: { id: true } });
   const keys = await attachmentKeysForTasks(db, tasks.map((t) => t.id));
   await db.project.delete({ where: { id } });
   await removeAttachmentFiles(keys);
-  bus.emit(id);
+  auditLog({
+    event: "project.deleted",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "project",
+    targetId: id,
+    meta: { projectName: project.name, deletedTaskCount: tasks.length },
+  });
+  emitProjectEvent(id, { type: "project.deleted", actorId: g.user.id, actorName: g.user.name });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
+  emitConnectedUsers({ type: "my_tasks.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -101,7 +112,7 @@ export async function GET(req: Request, ctx: Ctx) {
       select: { epicsEnabled: true, milestonesEnabled: true, depsEnabled: true, timeEnabled: true, fieldsEnabled: true, isTemplate: true },
     }),
   ]);
-  if (archivedCount) bus.emit(g.id);
+  if (archivedCount) emitProjectEvent(g.id, { type: "task.bulk_archived" });
   return Response.json({
     statuses,
     tasks: tasks.sort(byRank),
@@ -157,6 +168,7 @@ export async function POST(req: Request, ctx: Ctx) {
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
+      let createdTaskId: string | undefined;
       await db.$transaction(async (tx) => {
         const { taskSeq } = await tx.project.update({
           where: { id: g.id },
@@ -180,11 +192,24 @@ export async function POST(req: Request, ctx: Ctx) {
         if (body.data.epicId) data.epicId = body.data.epicId;
         if (body.data.milestoneId) data.milestoneId = body.data.milestoneId;
         const task = await tx.task.create({ data, select: { id: true } });
+        createdTaskId = task.id;
         await tx.activity.create({
           data: { projectId: g.id, taskId: task.id, actorId: g.user.id, field: "création", newValue: title },
         });
       });
-      bus.emit(g.id);
+      emitProjectEvent(g.id, {
+        type: "task.created",
+        taskId: createdTaskId,
+        actorId: g.user.id,
+        actorName: g.user.name,
+      });
+      emitUserEvent([g.user.id, ...(body.data.ownerId ? [body.data.ownerId] : [])], {
+        type: "my_tasks.updated",
+        projectId: g.id,
+        taskId: createdTaskId,
+        actorId: g.user.id,
+        actorName: g.user.name,
+      });
       return Response.json({ ok: true });
     } catch (e) {
       if ((isSerializationFailure(e) || isUniqueViolation(e)) && attempt < 2) continue;
@@ -282,7 +307,19 @@ export async function PATCH(req: Request, ctx: Ctx) {
         },
         { isolationLevel: "Serializable" },
       );
-      bus.emit(g.id);
+      emitProjectEvent(g.id, {
+        type: "task.moved",
+        taskId,
+        actorId: g.user.id,
+        actorName: g.user.name,
+      });
+      emitUserEvent([task.ownerId, ...task.assignees.map((a) => a.userId)], {
+        type: "my_tasks.updated",
+        projectId: g.id,
+        taskId,
+        actorId: g.user.id,
+        actorName: g.user.name,
+      });
       if (task.statusId !== statusId) {
         const recipients = [task.ownerId, ...task.assignees.map((a) => a.userId)];
         await notifyUsers({

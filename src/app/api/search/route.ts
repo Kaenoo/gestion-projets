@@ -17,10 +17,13 @@ export async function GET(req: Request) {
   const allowedProjects = [];
   for (const p of projects) if (await can(user, p.id, "VIEWER")) allowedProjects.push(p);
 
+  const parsedNum = /^\d{1,10}$/.test(q) ? Number(q) : NaN;
+  const validNum = Number.isInteger(parsedNum) && parsedNum > 0 && parsedNum <= 2_147_483_647 ? parsedNum : null;
+
   const candidates = await db.task.findMany({
     where: { isTemplate: false, archivedAt: null, OR: [
       { title: { contains: q, mode: "insensitive" } },
-      ...(/^\d+$/.test(q) ? [{ number: Number(q) }] : []),
+      ...(validNum !== null ? [{ number: validNum }] : []),
     ] },
     select: {
       id: true, number: true, title: true, projectId: true,

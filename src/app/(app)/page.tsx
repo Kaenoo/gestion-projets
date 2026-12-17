@@ -15,7 +15,7 @@ export default async function Home() {
   return (
     <MonEspace
       projects={shell.projects}
-      spaces={shell.allSpaces}
+      spaces={user.role === "ADMIN" ? shell.allSpaces : []}
       templates={templates}
       canCreateProject={user.role === "ADMIN"}
     />

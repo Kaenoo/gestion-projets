@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { withGuard } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitConnectedUsers, emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -19,6 +19,9 @@ export async function POST(req: Request, ctx: Ctx) {
     },
     data: { archivedAt: new Date() },
   });
-  if (result.count) bus.emit(projectId);
+  if (result.count) {
+    emitProjectEvent(projectId, { type: "task.bulk_archived", actorId: g.user.id, actorName: g.user.name });
+    emitConnectedUsers({ type: "my_tasks.updated", actorId: g.user.id, actorName: g.user.name });
+  }
   return Response.json({ count: result.count });
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string; tagId: string }> };
 
@@ -28,7 +28,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       data: body.data,
       select: { id: true, name: true, color: true },
     });
-    bus.emit(id);
+    emitProjectEvent(id, { type: "tag.updated", actorId: g.user.id, actorName: g.user.name });
     return Response.json({ ok: true, tag: updated });
   } catch (e) {
     if (isUniqueViolation(e)) return jsonError(409, "Étiquette déjà existante");
@@ -43,6 +43,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const tag = await db.tag.findFirst({ where: { id: tagId, projectId: id }, select: { id: true } });
   if (!tag) return jsonError(404, "Étiquette introuvable");
   await db.tag.delete({ where: { id: tagId } });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "tag.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

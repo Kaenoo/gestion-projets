@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -18,5 +19,6 @@ export async function POST(req: Request, ctx: Ctx) {
   const { id: projectId } = await ctx.params;
   const position = await db.status.count({ where: { projectId } });
   const status = await db.status.create({ data: { projectId, ...body.data, position }, select: { id: true } });
+  emitProjectEvent(projectId, { type: "status.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, id: status.id });
 }

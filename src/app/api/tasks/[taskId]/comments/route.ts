@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { projectCollaboratorIds } from "@/lib/project-users";
 import { extractMentionedUserIds, notifyUsers } from "@/lib/notifications";
 
@@ -23,7 +23,12 @@ export async function POST(req: Request, ctx: Ctx) {
       data: { projectId: g.projectId, taskId, actorId: g.user.id, field: "commentaire", newValue: body.data.body.slice(0, 500) },
     });
   });
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "comment.created",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
 
   const [meta, collabIds] = await Promise.all([
     db.task.findUnique({

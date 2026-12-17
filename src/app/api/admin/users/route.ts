@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { getAuthProvider } from "@/lib/auth-provider";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 const CreateSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -36,6 +37,16 @@ export async function POST(req: Request) {
   const user = await db.user.create({
     data: { email, name: body.data.name, role: body.data.role, authProvider: provider.id, passwordHash },
     select: { id: true },
+  });
+  auditLog({
+    event: "user.created",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "user",
+    targetId: user.id,
+    meta: { targetEmail: email, role: body.data.role },
   });
   return Response.json({ ok: true, id: user.id });
 }

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
 import { byRank } from "@/lib/rank";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -25,6 +25,11 @@ export async function POST(req: Request, ctx: Ctx) {
   await db.activity.create({
     data: { projectId: g.projectId, taskId, actorId: g.user.id, field: "checklist", newValue: body.data.label },
   });
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "checklist.updated",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true, id: item.id });
 }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { createProjectFromTemplate } from "@/lib/templates";
+import { emitConnectedUsers } from "@/lib/events";
 
 const CreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -42,6 +43,7 @@ export async function POST(req: Request) {
           includeTasks: body.data.includeTasks ?? true,
         }),
       );
+      emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
       return Response.json({ ok: true, id: created.id });
     } catch (e) {
       if (e instanceof Error && e.message === "TEMPLATE_NOT_FOUND") {
@@ -68,5 +70,6 @@ export async function POST(req: Request) {
     },
     select: { id: true },
   });
+  emitConnectedUsers({ type: "sidebar.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, id: project.id });
 }

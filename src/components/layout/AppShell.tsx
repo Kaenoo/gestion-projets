@@ -11,6 +11,7 @@ import {
 import { CommandPalette } from "./CommandPalette";
 import { InboxButton } from "./InboxDrawer";
 import { ThemeToggle } from "./ThemeToggle";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import type { ShellProject, ShellSpace } from "@/lib/shell-data";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,31 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [animating, setAnimating] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [liveSpaces, setLiveSpaces] = useState<ShellSpace[]>(spaces);
+  const [liveProjects, setLiveProjects] = useState<ShellProject[]>(projects);
+
+  useEffect(() => { setLiveSpaces(spaces); }, [spaces]);
+  useEffect(() => { setLiveProjects(projects); }, [projects]);
+
+  // Synchronisation temps réel globale : met à jour la Sidebar et la palette dès qu'un projet/espace/accès change.
+  useRealtimeSync({
+    url: "/api/me/events",
+    onSync: async (events, reason) => {
+      const shouldRefreshShell =
+        reason !== "event" || events.some((e) => e.type === "sidebar.updated");
+      if (!shouldRefreshShell) return;
+      try {
+        const r = await fetch("/api/me/shell", { cache: "no-store" });
+        if (!r.ok) return;
+        const json = (await r.json()) as { spaces?: ShellSpace[]; projects?: ShellProject[] };
+        if (Array.isArray(json.spaces)) setLiveSpaces(json.spaces);
+        if (Array.isArray(json.projects)) setLiveProjects(json.projects);
+        void client.invalidateQueries({ queryKey: ["me-shell"] });
+      } catch {
+        // Reconnexion silencieuse au prochain événement.
+      }
+    },
+  });
 
   const toggleCollapse = useCallback(() => {
     setAnimating(true);
@@ -137,7 +163,7 @@ export function AppShell({
                 </p>
               )}
               <div className="space-y-2">
-                {spaces.map((space) => (
+                {liveSpaces.map((space) => (
                   <div key={space.id} className="min-w-0 space-y-0.5">
                     {!collapsed && (
                       <p className="truncate px-2.5 py-0.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
@@ -191,7 +217,7 @@ export function AppShell({
             </button>
 
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-              {projects.length > 0 && (
+              {liveProjects.length > 0 && (
                 <button
                   type="button"
                   onClick={openCreateTask}
@@ -232,7 +258,7 @@ export function AppShell({
         <CommandPalette
           open={palette}
           onClose={() => setPalette(false)}
-          projects={projects}
+          projects={liveProjects}
           currentProjectId={activeProjectId}
         />
       </div>

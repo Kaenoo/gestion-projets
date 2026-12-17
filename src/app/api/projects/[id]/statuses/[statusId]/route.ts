@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
 import { checkStatusDeletion, statusDeletionError } from "@/lib/status-deletion";
 import { byRank, rankForNeighbors, rebalanceRanks } from "@/lib/rank";
+import { emitProjectEvent } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string; statusId: string }> };
 
@@ -56,6 +57,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
     }
   });
+  emitProjectEvent(projectId, { type: "status.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }
 
@@ -68,10 +70,10 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const body = DeleteSchema.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError(400, "Données invalides");
 
-  const [statuses, taskCount] = await Promise.all([
-    db.status.findMany({ where: { projectId }, select: { id: true } }),
-    db.task.count({ where: { statusId } }),
-  ]);
+  const statuses = await db.status.findMany({ where: { projectId }, select: { id: true } });
+  if (!statuses.some((s) => s.id === statusId)) return jsonError(404, "Statut introuvable");
+
+  const taskCount = await db.task.count({ where: { statusId, projectId } });
   const check = checkStatusDeletion({
     statusId,
     targetStatusId: body.data.targetStatusId ?? null,
@@ -79,7 +81,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
     statusCount: statuses.length,
   });
   if (!check.ok) return jsonError(409, statusDeletionError(check.reason));
-  if (!statuses.some((s) => s.id === statusId)) return jsonError(404, "Statut introuvable");
   if (check.plan.action === "reassign") {
     const target = await db.status.findFirst({ where: { id: check.plan.targetStatusId, projectId }, select: { id: true } });
     if (!target) return jsonError(400, "Statut cible invalide");
@@ -118,5 +119,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
     if (code === "P2034") return jsonError(409, "Conflit de transaction, réessayez");
     throw e;
   }
+  emitProjectEvent(projectId, { type: "status.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

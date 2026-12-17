@@ -9,6 +9,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { formatActivity, activityDetailValue } from "@/lib/activity-format";
 import { extractFieldValue } from "@/lib/custom-fields";
 import { formatDuration, parseDurationMinutes, timeProgress } from "@/lib/duration";
@@ -89,7 +90,9 @@ async function request(url: string, init?: RequestInit): Promise<Record<string, 
   const r = await fetch(url, init);
   if (!r.ok) {
     const j = (await r.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(j?.error || `Erreur ${r.status}`);
+    const err = new Error(j?.error || `Erreur ${r.status}`) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
   }
   return (await r.json().catch(() => ({}))) as Record<string, unknown>;
 }
@@ -138,14 +141,20 @@ export default function TaskPanel({
   const toast = useToast();
   const taskKey = ["task", taskId];
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: taskError } = useQuery({
     queryKey: taskKey,
+    retry: (count, err) => ((err as { status?: number })?.status === 404 ? false : count < 2),
     queryFn: async () => {
       const res = (await request(`/api/tasks/${taskId}`)) as { task: TaskDetail; currentUserId?: string; canDelete?: boolean };
       return { ...res.task, currentUserId: res.currentUserId, canDelete: res.canDelete };
     },
   });
   const currentUserId = data?.currentUserId;
+  const currentUserIdRef = useRef<string | undefined>(undefined);
+  currentUserIdRef.current = currentUserId;
+  const deletedNoticeShownRef = useRef(false);
+  const selfDeletingRef = useRef(false);
+  const lastRemoteActorRef = useRef<string | null>(null);
   const allowDelete = !readOnly && (data?.canDelete ?? canManage);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
@@ -198,15 +207,38 @@ export default function TaskPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, confirmDeleteOpen, saveTemplateOpen]);
 
+  // Ferme proprement le panneau si un autre utilisateur supprime la tâche (ou en suppression de masse).
   useEffect(() => {
-    const es = new EventSource(`/api/projects/${projectId}/events`);
-    es.onmessage = () => {
+    if (deletedNoticeShownRef.current || selfDeletingRef.current) return;
+    if ((taskError as { status?: number } | null)?.status === 404) {
+      deletedNoticeShownRef.current = true;
+      toast.info("Cette tâche a été supprimée");
+      onClose();
+    }
+  }, [taskError, toast, onClose]);
+
+  useRealtimeSync({
+    url: `/api/projects/${projectId}/events`,
+    onEvent: (ev) => {
+      if (ev.type === "task.deleted" && ev.taskId === taskId) {
+        if (!selfDeletingRef.current && !deletedNoticeShownRef.current) {
+          deletedNoticeShownRef.current = true;
+          toast.info("Cette tâche a été supprimée");
+          onClose();
+        }
+        return;
+      }
+      if (ev.type === "task.updated" && ev.taskId === taskId && ev.actorId && ev.actorId !== currentUserIdRef.current) {
+        lastRemoteActorRef.current = ev.actorName || "un autre utilisateur";
+      }
+    },
+    onSync: () => {
       void qc.invalidateQueries({ queryKey: taskKey });
-    };
-    return () => es.close();
-    // taskKey est stable pour un taskId donné.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, taskId, qc]);
+      void qc.invalidateQueries({ queryKey: ["task-aux", projectId] });
+      void qc.invalidateQueries({ queryKey: ["epics", projectId] });
+      void qc.invalidateQueries({ queryKey: ["milestones", projectId] });
+    },
+  });
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: taskKey });
@@ -429,6 +461,7 @@ export default function TaskPanel({
 
   const deleteTask = useMutation({
     mutationFn: async () => {
+      selfDeletingRef.current = true;
       await request(`/api/tasks/${taskId}`, { method: "DELETE" });
     },
     onSuccess: () => {
@@ -448,6 +481,7 @@ export default function TaskPanel({
       onClose();
     },
     onError: (e) => {
+      selfDeletingRef.current = false;
       setConfirmDeleteOpen(false);
       toast.error(e.message);
     },
@@ -505,22 +539,56 @@ export default function TaskPanel({
 
   const [comment, setComment] = useState("");
   const commentRef = useRef<HTMLTextAreaElement>(null);
+  const [titleValue, setTitleValue] = useState(data?.title ?? "");
+  const [savedTitle, setSavedTitle] = useState(data?.title ?? "");
+  const [titleFocused, setTitleFocused] = useState(false);
   const [description, setDescription] = useState(data?.description ?? "");
   const [savedDescription, setSavedDescription] = useState(data?.description ?? "");
+  const [descFocused, setDescFocused] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [remoteConflict, setRemoteConflict] = useState<{ actorName: string } | null>(null);
   const [details, setDetails] = useState<Set<string>>(new Set());
   const descriptionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initializedTaskRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const incoming = data?.description ?? "";
-    if (sameMarkdown(incoming, savedDescription)) return;
-    // Un rafraîchissement SSE ne doit jamais écraser une saisie en cours.
-    if (!sameMarkdown(description, savedDescription) || saveState !== "saved") return;
-    setDescription(incoming);
-    setSavedDescription(incoming);
-    setSaveState("saved");
-    if (descriptionTimer.current) clearTimeout(descriptionTimer.current);
-  }, [data?.description, description, savedDescription, saveState]);
+    if (!data) return;
+    if (initializedTaskRef.current !== data.id) {
+      initializedTaskRef.current = data.id;
+      setTitleValue(data.title);
+      setSavedTitle(data.title);
+      setDescription(data.description ?? "");
+      setSavedDescription(data.description ?? "");
+      setSaveState("saved");
+      setRemoteConflict(null);
+      return;
+    }
+
+    // Titre : synchronise si non focalisé et non modifié ; sinon affiche le bandeau non intrusif.
+    if (data.title !== savedTitle) {
+      const titleDirty = titleFocused || titleValue !== savedTitle;
+      if (titleDirty) {
+        setRemoteConflict({ actorName: lastRemoteActorRef.current || "un autre utilisateur" });
+      } else {
+        setTitleValue(data.title);
+        setSavedTitle(data.title);
+      }
+    }
+
+    // Description : ne jamais écraser l'éditeur Tiptap si focalisé ou dirty.
+    const incoming = data.description ?? "";
+    if (!sameMarkdown(incoming, savedDescription)) {
+      const descDirty = descFocused || !sameMarkdown(description, savedDescription) || saveState !== "saved";
+      if (descDirty) {
+        setRemoteConflict({ actorName: lastRemoteActorRef.current || "un autre utilisateur" });
+      } else {
+        setDescription(incoming);
+        setSavedDescription(incoming);
+        setSaveState("saved");
+        if (descriptionTimer.current) clearTimeout(descriptionTimer.current);
+      }
+    }
+  }, [data, titleValue, savedTitle, titleFocused, description, savedDescription, descFocused, saveState]);
 
   useEffect(() => () => {
     if (descriptionTimer.current) clearTimeout(descriptionTimer.current);
@@ -651,11 +719,20 @@ export default function TaskPanel({
             <Input
               aria-label="Titre de la tâche"
               disabled={readOnly}
-              defaultValue={data.title}
-              key={`title-${data.id}-${data.title}`}
-              onBlur={(e) => {
-                const v = e.currentTarget.value.trim();
-                if (v && v !== data.title) patch.mutate({ patch: { title: v } });
+              value={titleValue}
+              onFocus={() => setTitleFocused(true)}
+              onChange={(e) => setTitleValue(e.target.value)}
+              onBlur={() => {
+                setTitleFocused(false);
+                const v = titleValue.trim();
+                if (!v) {
+                  setTitleValue(savedTitle);
+                  return;
+                }
+                if (v !== savedTitle) {
+                  setSavedTitle(v);
+                  patch.mutate({ patch: { title: v } });
+                }
               }}
               className="mt-1 w-full text-lg font-semibold"
             />
@@ -664,6 +741,30 @@ export default function TaskPanel({
             <X size={18} />
           </button>
         </div>
+
+        {remoteConflict && (
+          <div
+            role="status"
+            className="mb-4 flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            <span>Cette tâche a été modifiée par {remoteConflict.actorName}.</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (descriptionTimer.current) clearTimeout(descriptionTimer.current);
+                setTitleValue(data.title);
+                setSavedTitle(data.title);
+                setDescription(data.description ?? "");
+                setSavedDescription(data.description ?? "");
+                setSaveState("saved");
+                setRemoteConflict(null);
+              }}
+              className="shrink-0 font-medium underline hover:no-underline"
+            >
+              Recharger
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Field label="Statut">
@@ -764,6 +865,8 @@ export default function TaskPanel({
           <RichTextEditor
             value={description}
             editable={!readOnly}
+            onFocus={() => setDescFocused(true)}
+            onBlur={() => setDescFocused(false)}
             onChange={(markdown) => {
               setDescription(markdown);
               if (descriptionTimer.current) clearTimeout(descriptionTimer.current);

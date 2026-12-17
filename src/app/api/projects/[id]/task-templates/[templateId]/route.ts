@@ -2,7 +2,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent } from "@/lib/events";
 import { MAX_DURATION_MINUTES } from "@/lib/duration";
 import { normalizeMarkdown } from "@/lib/markdown";
 import { normalizeTemplateTitle } from "@/lib/templates";
@@ -150,7 +150,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   });
 
   const template = await db.task.findUnique({ where: { id: templateId }, select: TEMPLATE_SELECT });
-  bus.emit(id);
+  emitProjectEvent(id, { type: "template.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, template });
 }
 
@@ -170,6 +170,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
     await tx.task.delete({ where: { id: templateId } });
   });
 
-  bus.emit(id);
+  emitProjectEvent(id, { type: "template.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true });
 }

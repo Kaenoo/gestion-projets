@@ -188,15 +188,15 @@ try {
   // 3. Modèles & Duplication profonde (tâche et projet).
   r = await api(`/api/projects/${projectId}/tags`, "POST", admin, { name: "UrgentJ4", color: "#ef4444" });
   const tagId = r.json.tag.id;
-  await api(`/api/tasks/${taskId}/tags`, "PUT", memberA, { tagIds: [tagId] });
-  await api(`/api/tasks/${taskId}`, "PATCH", memberA, { description: "Description modèle", priority: "HIGH", isTemplate: true });
-  r = await api(`/api/tasks/${taskId}/checklist`, "POST", memberA, { label: "Étape 1" });
+  await api(`/api/tasks/${taskId}/tags`, "PUT", admin, { tagIds: [tagId] });
+  await api(`/api/tasks/${taskId}`, "PATCH", admin, { description: "Description modèle", priority: "HIGH", isTemplate: true });
+  r = await api(`/api/tasks/${taskId}/checklist`, "POST", admin, { label: "Étape 1" });
   const chkId = r.json.id;
-  await api(`/api/tasks/${taskId}/checklist/${chkId}`, "PATCH", memberA, { done: true });
-  r = await api(`/api/tasks/${taskId}/subtasks`, "POST", memberA, { title: "Sous-tâche modèle" });
+  await api(`/api/tasks/${taskId}/checklist/${chkId}`, "PATCH", admin, { done: true });
+  r = await api(`/api/tasks/${taskId}/subtasks`, "POST", admin, { title: "Sous-tâche modèle" });
   const subId = r.json.id;
-  r = await api(`/api/tasks/${subId}/checklist`, "POST", memberA, { label: "Sous-étape" });
-  await api(`/api/tasks/${subId}/checklist/${r.json.id}`, "PATCH", memberA, { done: true });
+  r = await api(`/api/tasks/${subId}/checklist`, "POST", admin, { label: "Sous-étape" });
+  await api(`/api/tasks/${subId}/checklist/${r.json.id}`, "PATCH", admin, { done: true });
 
   r = await api(`/api/projects/${projectId}/task-templates`, "GET", memberA);
   assert(r.json.templates.some((t) => t.id === taskId), "tâche modèle listée par task-templates");

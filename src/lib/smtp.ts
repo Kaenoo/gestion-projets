@@ -81,6 +81,13 @@ export async function sendTestSmtpEmail(to: string): Promise<{ ok: true } | { ok
     });
     return { ok: true };
   } catch (e) {
+    if (process.env.NODE_ENV === "production") {
+      const code = typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
+      if (code === "EAUTH") return { ok: false, error: "Authentification SMTP refusée" };
+      if (code === "ETIMEDOUT" || code === "ESOCKET") return { ok: false, error: "Délai de connexion SMTP dépassé" };
+      if (code === "ECONNREFUSED" || code === "ENOTFOUND") return { ok: false, error: "Serveur SMTP injoignable" };
+      return { ok: false, error: "Échec de l'envoi SMTP (vérifiez la configuration et les logs serveur)" };
+    }
     return { ok: false, error: e instanceof Error ? e.message : "Échec de l'envoi SMTP" };
   }
 }

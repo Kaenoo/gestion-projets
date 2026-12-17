@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitConnectedUsers, emitProjectEvent } from "@/lib/events";
 import { attachmentKeysForTasks, removeAttachmentFiles } from "@/lib/task-deletion";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 type Ctx = { params: Promise<{ id: string; statusId: string }> };
 
@@ -26,6 +27,17 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const keys = await attachmentKeysForTasks(db, tasks.map((t) => t.id));
   await db.task.deleteMany({ where: { id: { in: tasks.map((t) => t.id) } } });
   await removeAttachmentFiles(keys);
-  bus.emit(projectId);
+  auditLog({
+    event: "tasks.bulk_deleted",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "status",
+    targetId: statusId,
+    meta: { projectId, statusName: status.name, deletedCount: tasks.length },
+  });
+  emitProjectEvent(projectId, { type: "task.bulk_deleted", actorId: g.user.id, actorName: g.user.name });
+  if (tasks.length > 0) emitConnectedUsers({ type: "my_tasks.updated", actorId: g.user.id, actorName: g.user.name });
   return Response.json({ ok: true, count: tasks.length });
 }

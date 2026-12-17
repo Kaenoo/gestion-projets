@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { withTaskGuard } from "@/lib/task-guard";
 import { jsonError } from "@/lib/api-guard";
-import { bus } from "@/lib/bus";
+import { emitProjectEvent, emitUserEvent } from "@/lib/events";
 import { byRank } from "@/lib/rank";
 
 type Ctx = { params: Promise<{ taskId: string }> };
@@ -52,6 +52,18 @@ export async function POST(req: Request, ctx: Ctx) {
     });
     return created;
   });
-  bus.emit(g.projectId);
+  emitProjectEvent(g.projectId, {
+    type: "subtask.created",
+    taskId,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
+  emitUserEvent(g.user.id, {
+    type: "my_tasks.updated",
+    projectId: g.projectId,
+    taskId: child.id,
+    actorId: g.user.id,
+    actorName: g.user.name,
+  });
   return Response.json({ ok: true, id: child.id, number: child.number });
 }

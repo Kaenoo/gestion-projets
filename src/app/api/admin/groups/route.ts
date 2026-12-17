@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { withGuard, jsonError } from "@/lib/api-guard";
+import { auditLog, extractRequestIp } from "@/lib/audit-log";
 
 const CreateSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -44,6 +45,16 @@ export async function POST(req: Request) {
       name: body.data.name,
       description: body.data.description?.trim() || null,
     },
+  });
+  auditLog({
+    event: "group.created",
+    outcome: "success",
+    actorId: g.user.id,
+    actorEmail: g.user.email,
+    ip: extractRequestIp(req),
+    targetType: "group",
+    targetId: group.id,
+    meta: { name: group.name },
   });
   return Response.json({ ok: true, id: group.id, group });
 }
