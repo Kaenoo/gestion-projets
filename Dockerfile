@@ -2,6 +2,7 @@ FROM node:26-bookworm-slim AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
@@ -16,8 +17,13 @@ RUN npm run build
 FROM base AS runner
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 
-# Outil Prisma CLI minimal pour exécuter `prisma migrate deploy` au démarrage.
-RUN npm install -g prisma@6.12.0 && npm cache clean --force
+# Outil Prisma CLI minimal pour exécuter `prisma migrate deploy` au démarrage,
+# puis suppression de npm/yarn/corepack (surface d'attaque réduite et 0 CVE node-tar).
+RUN npm install -g prisma@6.12.0 \
+  && npm cache clean --force \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+            /usr/local/lib/node_modules/corepack /usr/local/bin/corepack \
+            /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # Utilisateur dédié non-root `nextjs` (sans shell interactif, UID 1000 conservé pour compatibilité volume).
 RUN groupmod -n nodejs node \
